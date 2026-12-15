@@ -1,0 +1,7 @@
+target/
+.ohmyrust/
+.agents/
+.cargo/config.toml
+.vercel/
+node_modules/
+*.log

@@ -1,0 +1,10 @@
+{
+  "name": "ocify-music",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Ocify Music: lightweight web music player with Rust Axum backend and Vercel Serverless API.",
+  "engines": {
+    "node": "22.x"
+  }
+}

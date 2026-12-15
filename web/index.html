@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="id" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ocify: Pemutar Musik Web Ringan</title>
+  <meta name="description" content="Pemutar musik web ringan bertenaga Rust dengan streaming lagu penuh, chart Indonesia dan global terbaru, lirik sinkron, serta equalizer 5-band.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <svg class="svg-optical-defs" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <filter id="ocify-liquid-refract" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.011 0.016" numOctaves="2" seed="7" result="noise" />
+        <feGaussianBlur in="noise" stdDeviation="2.2" result="softNoise" />
+        <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="18" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </defs>
+  </svg>
+
+  <a href="#main-content" class="skip-link">Lompat ke konten utama</a>
+  <div id="live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <div class="app-shell" id="app-shell">
+    <aside class="sidebar" id="sidebar" aria-label="Navigasi samping">
+      <div class="sidebar-top">
+        <a href="#beranda" class="brand-link" aria-label="Ocify Beranda">
+          <svg class="brand-mark" width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <circle cx="16" cy="16" r="14.5" stroke="currentColor" stroke-width="1.6" />
+            <circle cx="16" cy="16" r="10.2" stroke="currentColor" stroke-width="1.1" stroke-opacity="0.55" />
+            <circle cx="16" cy="16" r="6.2" stroke="currentColor" stroke-width="1.1" stroke-opacity="0.7" />
+            <circle cx="16" cy="16" r="2.6" fill="var(--accent)" />
+          </svg>
+          <span class="brand-wordmark">Ocify</span>
+        </a>
+        <button
+          type="button"
+          class="icon-btn sidebar-collapse-btn"
+          id="sidebar-toggle-btn"
+          aria-expanded="true"
+          aria-controls="sidebar"
+          aria-label="Ciutkan bilah navigasi"
+          title="Ciutkan bilah navigasi"
+        ></button>
+      </div>
+
+      <nav class="primary-nav" aria-label="Navigasi utama">
+        <span class="nav-group-label">Dengarkan</span>
+        <ul class="nav-list">
+          <li>
+            <a href="#beranda" class="nav-item" data-nav="home">
+              <span class="nav-icon" data-icon="home" aria-hidden="true"></span>
+              <span class="nav-label">Beranda</span>
+            </a>
+          </li>
+          <li>
+            <a href="#cari" class="nav-item" data-nav="search">
+              <span class="nav-icon" data-icon="search" aria-hidden="true"></span>
+              <span class="nav-label">Cari</span>
+            </a>
+          </li>
+          <li>
+            <a href="#chart" class="nav-item" data-nav="charts">
+              <span class="nav-icon" data-icon="chart" aria-hidden="true"></span>
+              <span class="nav-label">Chart Terbaru</span>
+            </a>
+          </li>
+          <li>
+            <a href="#koleksi" class="nav-item" data-nav="library">
+              <span class="nav-icon" data-icon="library" aria-hidden="true"></span>
+              <span class="nav-label">Koleksi</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="sidebar-playlists">
+        <div class="sidebar-playlists-head">
+          <span class="nav-group-label">Playlist</span>
+          <button
+            type="button"
+            class="icon-btn icon-btn-sm"
+            id="sidebar-new-playlist-btn"
+            aria-label="Buat playlist baru"
+            title="Buat playlist baru"
+          ></button>
+        </div>
+        <ul class="playlist-nav-list" id="sidebar-playlist-list"></ul>
+      </div>
+
+      <div class="sidebar-footer">
+        <button
+          type="button"
+          class="theme-toggle-btn"
+          id="theme-toggle-btn"
+          aria-pressed="false"
+        >
+          <span class="theme-toggle-icon" id="theme-toggle-icon" aria-hidden="true"></span>
+          <span class="theme-toggle-label" id="theme-toggle-label">Mode Terang</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="content-column">
+      <header class="topbar">
+        <a href="#beranda" class="mobile-brand-link" aria-label="Ocify Beranda">
+          <svg class="brand-mark" width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+            <circle cx="16" cy="16" r="14.5" stroke="currentColor" stroke-width="1.6" />
+            <circle cx="16" cy="16" r="9.5" stroke="currentColor" stroke-width="1.1" stroke-opacity="0.6" />
+            <circle cx="16" cy="16" r="2.8" fill="var(--accent)" />
+          </svg>
+          <span class="brand-wordmark">Ocify</span>
+        </a>
+
+        <form class="topbar-search" id="topbar-search-form" role="search">
+          <label for="topbar-search-input" class="sr-only">Cari lagu, artis, atau album</label>
+          <span class="topbar-search-icon" data-icon="search" aria-hidden="true"></span>
+          <input
+            type="search"
+            id="topbar-search-input"
+            name="q"
+            placeholder="Cari lagu, DJ remix, artis, atau album..."
+            autocomplete="off"
+          >
+          <button type="submit" class="btn-subtle topbar-search-submit">Cari</button>
+        </form>
+
+        <div class="topbar-actions">
+          <button
+            type="button"
+            class="icon-btn mobile-theme-btn"
+            id="mobile-theme-btn"
+            aria-label="Ganti tema terang atau gelap"
+            aria-pressed="false"
+          ></button>
+          <button
+            type="button"
+            class="btn-outline drawer-open-btn"
+            id="toggle-drawer-btn"
+            aria-expanded="false"
+            aria-controls="utility-drawer"
+          >
+            <span class="btn-icon" data-icon="queue" aria-hidden="true"></span>
+            <span class="drawer-btn-text">Panel Putar</span>
+          </button>
+        </div>
+      </header>
+
+      <main id="main-content" class="main-stage" tabindex="-1">
+        <div id="view-root" class="view-root"></div>
+      </main>
+    </div>
+
+    <aside class="utility-drawer liquid-glass-lens" id="utility-drawer" aria-label="Lirik, antrean, dan equalizer" hidden>
+      <span class="liquid-sheen" aria-hidden="true"></span>
+      <div class="drawer-header">
+        <div class="drawer-tabs" role="tablist" aria-label="Panel pemutaran">
+          <button type="button" role="tab" id="tab-lyrics" aria-selected="true" aria-controls="panel-lyrics" tabindex="0">Lirik</button>
+          <button type="button" role="tab" id="tab-queue" aria-selected="false" aria-controls="panel-queue" tabindex="-1">Antrean</button>
+          <button type="button" role="tab" id="tab-eq" aria-selected="false" aria-controls="panel-eq" tabindex="-1">Equalizer</button>
+        </div>
+        <button type="button" class="icon-btn icon-btn-sm" id="close-drawer-btn" aria-label="Tutup panel pemutaran"></button>
+      </div>
+
+      <div id="panel-lyrics" class="drawer-panel" role="tabpanel" aria-labelledby="tab-lyrics">
+        <div id="lyrics-content" class="lyrics-container"></div>
+      </div>
+
+      <div id="panel-queue" class="drawer-panel" role="tabpanel" aria-labelledby="tab-queue" hidden>
+        <div class="queue-toolbar">
+          <span id="queue-count-label" class="muted-meta">0 lagu di antrean</span>
+          <button type="button" class="btn-text" id="clear-queue-btn">Kosongkan</button>
+        </div>
+        <div id="queue-list" class="queue-list"></div>
+      </div>
+
+      <div id="panel-eq" class="drawer-panel" role="tabpanel" aria-labelledby="tab-eq" hidden>
+        <div class="eq-panel">
+          <div class="eq-meter-wrap">
+            <div class="eq-meter-head">
+              <span class="muted-meta">Spektrum audio aktif</span>
+              <button type="button" class="btn-text" id="eq-reset-btn">Reset Datar</button>
+            </div>
+            <canvas id="eq-visualizer" width="300" height="72" aria-hidden="true"></canvas>
+          </div>
+          <div class="eq-presets" id="eq-presets" role="group" aria-label="Preset equalizer"></div>
+          <div class="eq-sliders" id="eq-sliders"></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <footer class="player-bar liquid-glass-dock" id="player-bar" aria-label="Kontrol pemutar audio">
+    <span class="liquid-sheen" aria-hidden="true"></span>
+    <div class="player-now">
+      <button type="button" class="player-art-btn" id="open-cinema-btn" aria-label="Buka panggung pemutar penuh">
+        <img
+          id="player-artwork"
+          src=""
+          alt="Sampul lagu sedang diputar"
+          width="54"
+          height="54"
+          class="player-art"
+        >
+        <span class="player-disc-ring" aria-hidden="true"></span>
+        <span class="player-art-expand-hint" data-icon="expand" aria-hidden="true"></span>
+      </button>
+      <div class="player-meta">
+        <div class="player-title-row">
+          <span class="micro-eq" id="player-micro-eq" aria-hidden="true">
+            <i></i><i></i><i></i><i></i>
+          </span>
+          <span id="player-title" class="player-title">Belum ada lagu diputar</span>
+          <span id="player-stream-badge" class="stream-badge" hidden></span>
+        </div>
+        <span id="player-artist" class="player-artist">Pilih lagu dari Beranda, Cari, atau Chart Terbaru</span>
+      </div>
+      <button
+        type="button"
+        class="icon-btn player-like-btn"
+        id="player-like-btn"
+        aria-label="Sukai lagu ini"
+        aria-pressed="false"
+        disabled
+      ></button>
+      <button
+        type="button"
+        class="icon-btn player-add-playlist-btn"
+        id="player-add-playlist-btn"
+        aria-label="Tambahkan lagu ini ke playlist"
+        disabled
+      ></button>
+    </div>
+
+    <div class="player-center">
+      <div class="transport-controls">
+        <button type="button" class="icon-btn icon-btn-sm transport-toggle" id="btn-shuffle" aria-label="Acak antrean" aria-pressed="false"></button>
+        <button type="button" class="icon-btn" id="btn-prev" aria-label="Lagu sebelumnya" disabled></button>
+        <button type="button" class="play-main-btn" id="btn-play" aria-label="Putar atau jeda" disabled></button>
+        <button type="button" class="icon-btn" id="btn-next" aria-label="Lagu berikutnya" disabled></button>
+        <button type="button" class="icon-btn icon-btn-sm transport-toggle" id="btn-repeat" aria-label="Mode ulang: mati" aria-pressed="false"></button>
+      </div>
+      <div class="progress-row">
+        <span id="time-current" class="time-code">0:00</span>
+        <div class="waveform-scrubber" id="dock-waveform-wrap">
+          <canvas id="dock-waveform" class="waveform-canvas" width="380" height="24" aria-hidden="true"></canvas>
+          <span id="dock-seek-tooltip" class="seek-tooltip" hidden>0:00</span>
+          <label for="seek-slider" class="sr-only">Posisi waktu lagu</label>
+          <input
+            type="range"
+            id="seek-slider"
+            class="waveform-range"
+            min="0"
+            max="100"
+            step="0.1"
+            value="0"
+            disabled
+          >
+        </div>
+        <span id="time-duration" class="time-code">0:00</span>
+      </div>
+    </div>
+
+    <div class="player-extra">
+      <button type="button" class="speed-pill-btn" id="btn-speed" aria-label="Kecepatan putar 1x" title="Ubah kecepatan putar">1x</button>
+      <button type="button" class="icon-btn icon-btn-sm" id="btn-open-lyrics" aria-label="Buka lirik" aria-pressed="false"></button>
+      <button type="button" class="icon-btn icon-btn-sm" id="btn-open-queue" aria-label="Buka antrean" aria-pressed="false"></button>
+      <button type="button" class="icon-btn icon-btn-sm" id="btn-open-eq" aria-label="Buka equalizer" aria-pressed="false"></button>
+      <div class="volume-group">
+        <button type="button" class="icon-btn icon-btn-sm" id="btn-mute" aria-label="Bisukan suara" aria-pressed="false"></button>
+        <label for="volume-slider" class="sr-only">Volume audio</label>
+        <input
+          type="range"
+          id="volume-slider"
+          class="range-slider volume-slider"
+          min="0"
+          max="1"
+          step="0.01"
+          value="0.85"
+        >
+      </div>
+      <button type="button" class="icon-btn icon-btn-sm" id="btn-expand-cinema" aria-label="Buka panggung pemutar penuh" title="Panggung Pemutar Penuh (F)" disabled></button>
+    </div>
+  </footer>
+
+  <nav class="mobile-bottom-nav" aria-label="Navigasi seluler">
+    <a href="#beranda" class="mobile-nav-item" data-nav="home">
+      <span class="nav-icon" data-icon="home" aria-hidden="true"></span>
+      <span>Beranda</span>
+    </a>
+    <a href="#cari" class="mobile-nav-item" data-nav="search">
+      <span class="nav-icon" data-icon="search" aria-hidden="true"></span>
+      <span>Cari</span>
+    </a>
+    <a href="#chart" class="mobile-nav-item" data-nav="charts">
+      <span class="nav-icon" data-icon="chart" aria-hidden="true"></span>
+      <span>Chart</span>
+    </a>
+    <a href="#koleksi" class="mobile-nav-item" data-nav="library">
+      <span class="nav-icon" data-icon="library" aria-hidden="true"></span>
+      <span>Koleksi</span>
+    </a>
+  </nav>
+
+  <dialog id="create-playlist-dialog" class="ocify-dialog" aria-modal="true" aria-labelledby="create-playlist-title">
+    <form id="create-playlist-form" class="dialog-body" novalidate>
+      <div class="dialog-header">
+        <h2 id="create-playlist-title">Buat Playlist Baru</h2>
+        <button type="button" class="icon-btn icon-btn-sm" data-close-dialog="create-playlist-dialog" aria-label="Tutup dialog"></button>
+      </div>
+      <div class="field-group">
+        <label for="playlist-name-input">Nama playlist</label>
+        <input
+          type="text"
+          id="playlist-name-input"
+          name="playlistName"
+          maxlength="60"
+          placeholder="Misalnya: Kerja Malam atau Jalan Sore"
+          required
+        >
+        <p id="playlist-name-error" class="field-error" role="alert" hidden></p>
+      </div>
+      <div class="dialog-actions">
+        <button type="button" class="btn-outline" data-close-dialog="create-playlist-dialog">Batal</button>
+        <button type="submit" class="btn-primary">Simpan Playlist</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="add-to-playlist-dialog" class="ocify-dialog" aria-modal="true" aria-labelledby="add-to-playlist-title">
+    <div class="dialog-body">
+      <div class="dialog-header">
+        <h2 id="add-to-playlist-title">Tambahkan ke Playlist</h2>
+        <button type="button" class="icon-btn icon-btn-sm" data-close-dialog="add-to-playlist-dialog" aria-label="Tutup dialog"></button>
+      </div>
+      <p id="add-to-playlist-track-label" class="muted-meta"></p>
+      <div id="add-to-playlist-list" class="dialog-list"></div>
+      <div class="dialog-actions">
+        <button type="button" class="btn-outline" id="quick-new-playlist-btn">Buat Playlist Baru</button>
+        <button type="button" class="btn-primary" data-close-dialog="add-to-playlist-dialog">Selesai</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="now-playing-stage" class="cinema-stage-dialog" aria-modal="true" aria-labelledby="cinema-title">
+    <div class="cinema-backdrop" aria-hidden="true">
+      <img id="cinema-backdrop-img" class="cinema-backdrop-img" src="" alt="" width="400" height="400">
+      <div class="cinema-scrim"></div>
+    </div>
+
+    <div class="cinema-shell">
+      <header class="cinema-topbar">
+        <button type="button" class="btn-outline cinema-close-btn" data-close-dialog="now-playing-stage" aria-label="Tutup panggung pemutar">
+          <span data-icon="chevronDown" aria-hidden="true"></span>
+          <span>Tutup</span>
+        </button>
+        <div class="cinema-context">
+          <span class="cinema-kicker">Panggung Pemutar Ocify</span>
+          <span id="cinema-album-context" class="cinema-subcontext"></span>
+        </div>
+        <button type="button" class="icon-btn" id="cinema-theme-btn" aria-label="Ganti tema terang atau gelap" aria-pressed="false"></button>
+      </header>
+
+      <div class="cinema-grid">
+        <section class="cinema-deck" aria-label="Deck pemutaran utama">
+          <div class="cinema-turntable-stage" id="cinema-turntable-stage">
+            <div class="cinema-vinyl-assembly" id="cinema-vinyl-assembly">
+              <div class="vinyl-disc-3d cinema-disc" aria-hidden="true">
+                <div class="vinyl-disc-rotor"></div>
+              </div>
+              <svg class="turntable-tonearm" viewBox="0 0 110 210" width="84" height="160" aria-hidden="true">
+                <circle cx="76" cy="28" r="18" fill="var(--surface-elevated)" stroke="var(--border-ctrl)" stroke-width="2" />
+                <circle cx="76" cy="28" r="6" fill="var(--accent)" />
+                <path d="M76 28 L66 142 L44 176" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" />
+                <rect x="34" y="170" width="16" height="24" rx="3" transform="rotate(32 42 182)" fill="var(--accent)" />
+              </svg>
+              <div class="cinema-cover-frame">
+                <img id="cinema-artwork" src="" alt="Sampul lagu sedang diputar" width="320" height="320" class="cinema-art">
+                <span class="sleeve-glare" aria-hidden="true"></span>
+              </div>
+            </div>
+          </div>
+
+          <div class="cinema-track-head">
+            <div class="cinema-meta-text">
+              <div class="cinema-title-line">
+                <h2 id="cinema-title" class="cinema-title">Belum ada lagu diputar</h2>
+              </div>
+              <p id="cinema-artist" class="cinema-artist"></p>
+              <div class="cinema-badges">
+                <span id="cinema-stream-badge" class="stream-badge" hidden></span>
+                <button type="button" class="speed-pill-btn" id="cinema-speed-btn" aria-label="Kecepatan putar 1x">1x</button>
+              </div>
+            </div>
+            <div class="cinema-meta-actions">
+              <button type="button" class="icon-btn" id="cinema-like-btn" aria-label="Sukai lagu ini" aria-pressed="false" disabled></button>
+              <button type="button" class="icon-btn" id="cinema-add-pl-btn" aria-label="Simpan ke playlist" disabled></button>
+            </div>
+          </div>
+
+          <div class="cinema-scrubber-block">
+            <div class="waveform-scrubber waveform-scrubber-lg" id="cinema-waveform-wrap">
+              <canvas id="cinema-waveform" class="waveform-canvas" width="460" height="44" aria-hidden="true"></canvas>
+              <span id="cinema-seek-tooltip" class="seek-tooltip" hidden>0:00</span>
+              <label for="cinema-seek-slider" class="sr-only">Posisi waktu lagu layar penuh</label>
+              <input type="range" id="cinema-seek-slider" class="waveform-range" min="0" max="100" step="0.1" value="0" disabled>
+            </div>
+            <div class="cinema-time-row">
+              <span id="cinema-time-current" class="time-code">0:00</span>
+              <span id="cinema-time-duration" class="time-code">0:00</span>
+            </div>
+          </div>
+
+          <div class="cinema-transport">
+            <button type="button" class="icon-btn transport-toggle" id="cinema-shuffle" aria-label="Acak antrean" aria-pressed="false"></button>
+            <button type="button" class="icon-btn" id="cinema-prev" aria-label="Lagu sebelumnya" disabled></button>
+            <button type="button" class="play-main-btn play-main-btn-xl" id="cinema-play" aria-label="Putar atau jeda" disabled></button>
+            <button type="button" class="icon-btn" id="cinema-next" aria-label="Lagu berikutnya" disabled></button>
+            <button type="button" class="icon-btn transport-toggle" id="cinema-repeat" aria-label="Mode ulang" aria-pressed="false"></button>
+          </div>
+
+          <div class="cinema-volume-row">
+            <button type="button" class="icon-btn icon-btn-sm" id="cinema-mute-btn" aria-label="Bisukan suara" aria-pressed="false"></button>
+            <label for="cinema-volume-slider" class="sr-only">Volume audio panggung penuh</label>
+            <input type="range" id="cinema-volume-slider" class="range-slider volume-slider" min="0" max="1" step="0.01" value="0.85">
+          </div>
+        </section>
+
+        <section class="cinema-companion" aria-label="Lirik, antrean, dan studio visualizer">
+          <div class="cinema-tabs" role="tablist" aria-label="Panel pendamping panggung">
+            <button type="button" role="tab" id="cinema-tab-lyrics" aria-selected="true" aria-controls="cinema-panel-lyrics" tabindex="0">Lirik</button>
+            <button type="button" role="tab" id="cinema-tab-queue" aria-selected="false" aria-controls="cinema-panel-queue" tabindex="-1">Antrean</button>
+            <button type="button" role="tab" id="cinema-tab-studio" aria-selected="false" aria-controls="cinema-panel-studio" tabindex="-1">Studio & EQ</button>
+          </div>
+
+          <div id="cinema-panel-lyrics" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-lyrics">
+            <div id="cinema-lyrics-list" class="cinema-lyrics-list"></div>
+          </div>
+
+          <div id="cinema-panel-queue" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-queue" hidden>
+            <div class="queue-toolbar">
+              <span id="cinema-queue-count" class="cinema-muted">0 lagu di antrean</span>
+              <button type="button" class="btn-text" id="cinema-clear-queue-btn">Kosongkan</button>
+            </div>
+            <div id="cinema-queue-list" class="queue-list"></div>
+          </div>
+
+          <div id="cinema-panel-studio" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-studio" hidden>
+            <div class="cinema-studio-wrap">
+              <div class="viz-mode-bar" role="group" aria-label="Mode visualisasi audio">
+                <button type="button" class="eq-preset-btn" data-viz-mode="bars" aria-pressed="true">Spektrum 3D</button>
+                <button type="button" class="eq-preset-btn" data-viz-mode="wave" aria-pressed="false">Gelombang</button>
+                <button type="button" class="eq-preset-btn" data-viz-mode="radial" aria-pressed="false">Cincin Audio</button>
+              </div>
+              <canvas id="cinema-visualizer" class="cinema-visualizer-canvas" width="460" height="164" aria-hidden="true"></canvas>
+              <div class="eq-presets" id="cinema-eq-presets" role="group" aria-label="Preset equalizer panggung"></div>
+              <div class="eq-sliders" id="cinema-eq-sliders"></div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
