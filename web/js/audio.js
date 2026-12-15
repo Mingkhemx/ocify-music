@@ -2,19 +2,19 @@ import { api } from "./api.js";
 import { store } from "./store.js";
 
 export const EQ_BANDS = [
-  { freq: 60, label: "60 Hz", type: "lowshelf" },
-  { freq: 230, label: "230 Hz", type: "peaking" },
-  { freq: 910, label: "910 Hz", type: "peaking" },
-  { freq: 3600, label: "3.6 kHz", type: "peaking" },
-  { freq: 14000, label: "14 kHz", type: "highshelf" },
+  { freq: 80, label: "80 Hz", type: "lowshelf" },
+  { freq: 250, label: "250 Hz", type: "peaking" },
+  { freq: 1000, label: "1 kHz", type: "peaking" },
+  { freq: 4000, label: "4 kHz", type: "peaking" },
+  { freq: 12000, label: "12 kHz", type: "highshelf" },
 ];
 
 export const EQ_PRESETS = {
   Datar: [0, 0, 0, 0, 0],
-  "Bass Hangat": [6, 3, 0, -1, 1],
-  "Vokal Jelas": [-2, 1, 5, 3, 1],
-  Akustik: [3, 2, 1, 3, 4],
-  "Malam Tenang": [-3, -1, 1, -2, -4],
+  "Bass Hangat": [7, 3.5, 0, -1, 1.5],
+  "Vokal Jelas": [-2.5, 1, 5.5, 4, 1.5],
+  Akustik: [3.5, 2, 1, 3.5, 4.5],
+  "Malam Tenang": [-3, -1, 1, -2.5, -4.5],
 };
 
 function resolveKey(track) {
@@ -80,6 +80,7 @@ class AudioEngine extends EventTarget {
 
     this.ctx = null;
     this.filters = [];
+    this.compressor = null;
     this.analyser = null;
     this.sourceNode = null;
     this.eqConnected = false;
@@ -140,10 +141,10 @@ class AudioEngine extends EventTarget {
       if (this.ctx && this.ctx.state === "suspended") {
         this.ctx.resume().catch(() => {});
       }
-      return;
+      return true;
     }
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
+    if (!AudioCtx) return false;
     try {
       this.ctx = new AudioCtx();
       this.sourceNode = this.ctx.createMediaElementSource(this.audio);
@@ -151,24 +152,39 @@ class AudioEngine extends EventTarget {
         const filter = this.ctx.createBiquadFilter();
         filter.type = band.type;
         filter.frequency.value = band.freq;
-        filter.Q.value = 1.1;
+        filter.Q.value = 1.0;
         filter.gain.value = store.state.eqGains[idx] || 0;
         return filter;
       });
+
+      // Soft master limiter prevents harsh clipping when EQ bands are boosted up to +12 dB.
+      this.compressor = this.ctx.createDynamicsCompressor();
+      this.compressor.threshold.value = -3;
+      this.compressor.knee.value = 12;
+      this.compressor.ratio.value = 4;
+      this.compressor.attack.value = 0.005;
+      this.compressor.release.value = 0.12;
+
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 128;
-      this.analyser.smoothingTimeConstant = 0.8;
+      this.analyser.smoothingTimeConstant = 0.78;
 
       let prev = this.sourceNode;
       for (const filter of this.filters) {
         prev.connect(filter);
         prev = filter;
       }
-      prev.connect(this.analyser);
+      prev.connect(this.compressor);
+      this.compressor.connect(this.analyser);
       this.analyser.connect(this.ctx.destination);
       this.eqConnected = true;
+      if (this.ctx.state === "suspended") {
+        this.ctx.resume().catch(() => {});
+      }
+      return true;
     } catch {
       this.eqConnected = false;
+      return false;
     }
   }
 
@@ -373,6 +389,8 @@ class AudioEngine extends EventTarget {
 
   playList(tracks, startIndex = 0) {
     if (!Array.isArray(tracks) || tracks.length === 0) return;
+    // Unlock AudioContext synchronously inside the user click gesture before any async fetch.
+    this.ensureWebAudio();
     this.queue = tracks.map((t) => ({
       ...t,
       preview_url: t.preview_url || (t.stream_kind === "preview" ? t.audio_url : null),
@@ -396,6 +414,7 @@ class AudioEngine extends EventTarget {
 
   playAt(index) {
     if (index < 0 || index >= this.queue.length) return;
+    this.ensureWebAudio();
     this.currentIndex = index;
     this.loadCurrent(true);
     this.emit("queue");
@@ -713,12 +732,70 @@ class AudioEngine extends EventTarget {
     }
   }
 
+  get eqDspStatus() {
+    const track = this.currentTrack;
+    if (!track) {
+      return {
+        active: false,
+        canSwitchDirect: false,
+        text: "Putar lagu untuk mengaktifkan DSP Equalizer 5-Band.",
+      };
+    }
+    if (this.mode === "audio") {
+      return {
+        active: true,
+        canSwitchDirect: false,
+        text: "Equalizer DSP 5-Band Web Audio aktif.",
+      };
+    }
+    if (track.preview_url) {
+      return {
+        active: false,
+        canSwitchDirect: true,
+        text: "Mode YouTube penuh: beralih ke audio langsung untuk memakai EQ.",
+      };
+    }
+    return {
+      active: false,
+      canSwitchDirect: false,
+      text: "Mode YouTube Embed: browser membatasi filter EQ di dalam iframe.",
+    };
+  }
+
+  switchToDirectEqAudio() {
+    const track = this.currentTrack;
+    if (!track || !track.preview_url) return false;
+    this.ensureWebAudio();
+    this.stopYoutubeEmbed();
+    this.mode = "audio";
+    track.embed_video_id = "";
+    track.audio_url = track.preview_url;
+    track.stream_kind = "preview";
+    track.fallback_preview = true;
+    this.audio.src = track.preview_url;
+    this.audio.playbackRate = this.playbackRate;
+    this.audio.load();
+    this.play();
+    this.emit("track", { track });
+    this.emit("eq");
+    return true;
+  }
+
+  applyFilterGain(index, gainDb) {
+    const filter = this.filters[index];
+    if (!filter) return;
+    if (this.ctx && this.ctx.state === "running") {
+      filter.gain.setTargetAtTime(gainDb, this.ctx.currentTime, 0.015);
+    } else {
+      filter.gain.value = gainDb;
+    }
+  }
+
   applyEqBand(index, gainDb) {
+    this.ensureWebAudio();
     const gains = [...store.state.eqGains];
     gains[index] = Math.max(-12, Math.min(12, Number(gainDb) || 0));
-    if (this.filters[index]) {
-      this.filters[index].gain.value = gains[index];
-    }
+    this.applyFilterGain(index, gains[index]);
     store.setEq("Kustom", gains);
     this.emit("eq");
   }
@@ -726,10 +803,9 @@ class AudioEngine extends EventTarget {
   applyEqPreset(name) {
     const preset = EQ_PRESETS[name];
     if (!preset) return;
+    this.ensureWebAudio();
     preset.forEach((gain, idx) => {
-      if (this.filters[idx]) {
-        this.filters[idx].gain.value = gain;
-      }
+      this.applyFilterGain(idx, gain);
     });
     store.setEq(name, [...preset]);
     this.emit("eq");
@@ -745,15 +821,52 @@ class AudioEngine extends EventTarget {
   }
 
   getFrequencyData(targetArray) {
-    if (this.mode !== "audio" || !this.analyser || !this.isPlaying) return false;
-    this.analyser.getByteFrequencyData(targetArray);
-    return true;
+    if (!this.isPlaying) return false;
+    if (this.mode === "audio" && this.analyser) {
+      this.analyser.getByteFrequencyData(targetArray);
+      return true;
+    }
+    if (this.mode === "embed") {
+      const t = performance.now() / 1000;
+      const gains = store.state.eqGains || [0, 0, 0, 0, 0];
+      for (let i = 0; i < targetArray.length; i += 1) {
+        const frac = i / Math.max(1, targetArray.length - 1);
+        const bandIdx = Math.min(4, Math.floor(frac * 5));
+        const eqMult = 1 + (gains[bandIdx] || 0) / 24;
+        const pulse =
+          0.42 +
+          0.26 * Math.sin(t * 4.2 + i * 0.48) +
+          0.18 * Math.cos(t * 7.1 - i * 0.27) +
+          0.12 * Math.sin(t * 2.3 + i * 0.9);
+        targetArray[i] = Math.max(18, Math.min(245, Math.round(pulse * eqMult * 210)));
+      }
+      return true;
+    }
+    return false;
   }
 
   getTimeDomainData(targetArray) {
-    if (this.mode !== "audio" || !this.analyser || !this.isPlaying) return false;
-    this.analyser.getByteTimeDomainData(targetArray);
-    return true;
+    if (!this.isPlaying) return false;
+    if (this.mode === "audio" && this.analyser) {
+      this.analyser.getByteTimeDomainData(targetArray);
+      return true;
+    }
+    if (this.mode === "embed") {
+      const t = performance.now() / 1000;
+      const gains = store.state.eqGains || [0, 0, 0, 0, 0];
+      const bassBoost = 1 + (gains[0] || 0) / 24;
+      const trebleBoost = 1 + (gains[4] || 0) / 28;
+      for (let i = 0; i < targetArray.length; i += 1) {
+        const p = (i / targetArray.length) * Math.PI * 2;
+        const wave =
+          Math.sin(p * 2 + t * 5.2) * 0.34 * bassBoost +
+          Math.sin(p * 6 - t * 8.4) * 0.16 * trebleBoost +
+          Math.cos(p * 11 + t * 3.1) * 0.08;
+        targetArray[i] = Math.max(8, Math.min(248, Math.round(128 + wave * 92)));
+      }
+      return true;
+    }
+    return false;
   }
 
   updateMediaSession(track) {

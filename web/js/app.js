@@ -28,6 +28,8 @@ const els = {
   eqPresets: document.getElementById("eq-presets"),
   eqSliders: document.getElementById("eq-sliders"),
   eqResetBtn: document.getElementById("eq-reset-btn"),
+  eqDspStatus: document.getElementById("eq-dsp-status"),
+  eqDirectBtn: document.getElementById("eq-direct-btn"),
   eqCanvas: document.getElementById("eq-visualizer"),
   playerArt: document.getElementById("player-artwork"),
   playerTitle: document.getElementById("player-title"),
@@ -91,6 +93,9 @@ const els = {
   cinemaClearQueueBtn: document.getElementById("cinema-clear-queue-btn"),
   cinemaQueueList: document.getElementById("cinema-queue-list"),
   cinemaVisualizer: document.getElementById("cinema-visualizer"),
+  cinemaEqStatus: document.getElementById("cinema-eq-status"),
+  cinemaEqDirectBtn: document.getElementById("cinema-eq-direct-btn"),
+  cinemaEqResetBtn: document.getElementById("cinema-eq-reset-btn"),
   cinemaEqPresets: document.getElementById("cinema-eq-presets"),
   cinemaEqSliders: document.getElementById("cinema-eq-sliders"),
 };
@@ -255,6 +260,9 @@ function applyTheme() {
   setButtonIcon(els.mobileThemeBtn, iconName, 18);
   setButtonIcon(els.cinemaThemeBtn, iconName, 18);
   renderWaveforms();
+  if (uiState.drawerOpen && uiState.activeDrawerTab === "eq") {
+    startVisualizerLoop();
+  }
   if (els.cinemaDialog.open && uiState.cinemaTab === "studio") {
     startCinemaVisualizerLoop();
   }
@@ -1976,11 +1984,15 @@ function syncPlayerControls() {
   });
 
   syncSpeedControls();
+  syncEqDspStatus();
   renderWaveforms();
 
   if (uiState.drawerOpen && uiState.activeDrawerTab === "eq") {
     if (playing) startVisualizerLoop();
-    else stopVisualizerLoop();
+    else {
+      stopVisualizerLoop();
+      drawDrawerEqFrame();
+    }
   }
 
   if (els.cinemaDialog.open && uiState.cinemaTab === "studio") {
@@ -2212,7 +2224,7 @@ function populateEqControls(presetsEl, slidersEl, idPrefix) {
     btn.setAttribute("aria-pressed", String(store.state.eqPreset === name));
     btn.addEventListener("click", () => {
       audioEngine.applyEqPreset(name);
-      renderEqPanel();
+      syncEqSliderValues();
       announce(`Preset equalizer ${name} aktif`);
     });
     presetsEl.appendChild(btn);
@@ -2246,6 +2258,14 @@ function populateEqControls(presetsEl, slidersEl, idPrefix) {
   });
 }
 
+function syncEqDspStatus() {
+  const info = audioEngine.eqDspStatus;
+  if (els.eqDspStatus) els.eqDspStatus.textContent = info.text;
+  if (els.eqDirectBtn) els.eqDirectBtn.hidden = !info.canSwitchDirect;
+  if (els.cinemaEqStatus) els.cinemaEqStatus.textContent = info.text;
+  if (els.cinemaEqDirectBtn) els.cinemaEqDirectBtn.hidden = !info.canSwitchDirect;
+}
+
 function syncEqSliderValues() {
   [els.eqPresets, els.cinemaEqPresets].forEach((presetsEl) => {
     presetsEl.querySelectorAll(".eq-preset-btn").forEach((b) => {
@@ -2263,17 +2283,22 @@ function syncEqSliderValues() {
       if (val) val.textContent = formatDb(num);
     });
   });
+  syncEqDspStatus();
 }
 
 function renderEqPanel() {
   populateEqControls(els.eqPresets, els.eqSliders, "eq-band");
   populateEqControls(els.cinemaEqPresets, els.cinemaEqSliders, "cinema-eq-band");
+  syncEqDspStatus();
 }
 
 function formatDb(num) {
   const sign = num > 0 ? "+" : "";
   return `${sign}${Number(num).toFixed(1)} dB`;
 }
+
+const drawerEqBins = new Uint8Array(64);
+const drawerEqPeaks = new Float32Array(24);
 
 function stopVisualizerLoop() {
   if (uiState.eqRaf) {
@@ -2282,59 +2307,84 @@ function stopVisualizerLoop() {
   }
 }
 
+function drawDrawerEqFrame() {
+  const canvas = els.eqCanvas;
+  if (!canvas) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cssW = rect.width > 20 ? rect.width : 300;
+  const cssH = rect.height > 20 ? rect.height : 82;
+  const targetW = Math.round(cssW * dpr);
+  const targetH = Math.round(cssH * dpr);
+  if (canvas.width !== targetW || canvas.height !== targetH) {
+    canvas.width = targetW;
+    canvas.height = targetH;
+  }
+
+  const style = getComputedStyle(document.documentElement);
+  const bg = style.getPropertyValue("--bg").trim() || "#131110";
+  const accent = style.getPropertyValue("--accent").trim() || "#E86A44";
+  const accentTop = style.getPropertyValue("--accent-text").trim() || "#FF9B7D";
+  const muted = style.getPropertyValue("--border-ctrl").trim() || "#4F4640";
+
+  ctx.save();
+  ctx.scale(dpr, dpr);
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, cssW, cssH);
+
+  const count = 24;
+  const active = audioEngine.getFrequencyData(drawerEqBins);
+  const gap = 4;
+  const barW = Math.max(3, (cssW - gap * (count + 1)) / count);
+  const gains = store.state.eqGains || [0, 0, 0, 0, 0];
+
+  for (let i = 0; i < count; i += 1) {
+    const bandIdx = Math.min(4, Math.floor((i / count) * 5));
+    const idleLevel = Math.max(0.08, Math.min(0.85, 0.28 + (gains[bandIdx] || 0) / 28));
+    const level = active ? drawerEqBins[i] / 255 : idleLevel;
+    const barH = Math.max(4, level * (cssH - 16));
+    drawerEqPeaks[i] = active ? Math.max(barH, drawerEqPeaks[i] - 0.9) : barH;
+    const x = gap + i * (barW + gap);
+    const y = cssH - barH - 4;
+
+    if (active) {
+      const grad = ctx.createLinearGradient(x, y, x, cssH - 4);
+      grad.addColorStop(0, accentTop);
+      grad.addColorStop(1, accent);
+      ctx.fillStyle = grad;
+    } else {
+      ctx.fillStyle = muted;
+    }
+    drawRoundedBar(ctx, x, y, barW, barH, Math.min(2.5, barW / 2));
+
+    if (active) {
+      ctx.fillStyle = accentTop;
+      drawRoundedBar(ctx, x, Math.max(2, cssH - drawerEqPeaks[i] - 7), barW, 2.5, 1);
+    }
+  }
+  ctx.restore();
+}
+
 function startVisualizerLoop() {
   stopVisualizerLoop();
+  drawDrawerEqFrame();
   if (prefersReducedMotion()) return;
-  const ctx = els.eqCanvas.getContext("2d");
-  if (!ctx) return;
-  const bins = new Uint8Array(64);
-  const count = 24;
-  const peaks = new Float32Array(count);
 
-  const draw = () => {
-    const style = getComputedStyle(document.documentElement);
-    const bg = style.getPropertyValue("--bg").trim() || "#131110";
-    const accent = style.getPropertyValue("--accent").trim() || "#E86A44";
-    const accentTop = style.getPropertyValue("--accent-text").trim() || "#FF9B7D";
-    const muted = style.getPropertyValue("--border-subtle").trim() || "#2E2926";
-    const w = els.eqCanvas.width;
-    const h = els.eqCanvas.height;
-
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-
-    const active = audioEngine.getFrequencyData(bins);
-    const gap = 4;
-    const barW = (w - gap * (count + 1)) / count;
-
-    for (let i = 0; i < count; i += 1) {
-      const level = active ? bins[i] / 255 : 0.06;
-      const barH = Math.max(4, level * (h - 16));
-      peaks[i] = Math.max(barH, peaks[i] - 0.9);
-      const x = gap + i * (barW + gap);
-      const y = h - barH - 4;
-
-      if (active) {
-        const grad = ctx.createLinearGradient(x, y, x, h - 4);
-        grad.addColorStop(0, accentTop);
-        grad.addColorStop(1, accent);
-        ctx.fillStyle = grad;
-      } else {
-        ctx.fillStyle = muted;
-      }
-      ctx.fillRect(x, y, barW, barH);
-
-      if (active) {
-        ctx.fillStyle = accentTop;
-        ctx.fillRect(x, Math.max(2, h - peaks[i] - 7), barW, 2.5);
-      }
+  const tick = () => {
+    if (!uiState.drawerOpen || uiState.activeDrawerTab !== "eq" || !audioEngine.isPlaying) {
+      uiState.eqRaf = 0;
+      return;
     }
-
-    if (uiState.drawerOpen && uiState.activeDrawerTab === "eq" && audioEngine.isPlaying) {
-      uiState.eqRaf = requestAnimationFrame(draw);
-    }
+    drawDrawerEqFrame();
+    uiState.eqRaf = requestAnimationFrame(tick);
   };
-  draw();
+
+  if (uiState.drawerOpen && uiState.activeDrawerTab === "eq" && audioEngine.isPlaying) {
+    uiState.eqRaf = requestAnimationFrame(tick);
+  }
 }
 
 const cinemaFreqBins = new Uint8Array(64);
@@ -2386,10 +2436,11 @@ function drawCinemaStudioFrame() {
     const barW = Math.max(3, (cssW - gap * (count + 1)) / count);
     const floorY = cssH - 18;
 
+    const gains = store.state.eqGains || [0, 0, 0, 0, 0];
     for (let i = 0; i < count; i += 1) {
-      const level = active
-        ? cinemaFreqBins[i] / 255
-        : 0.14 + 0.12 * Math.sin(i * 0.45);
+      const bandIdx = Math.min(4, Math.floor((i / count) * 5));
+      const idleLevel = Math.max(0.08, Math.min(0.86, 0.3 + (gains[bandIdx] || 0) / 26));
+      const level = active ? cinemaFreqBins[i] / 255 : idleLevel;
       const barH = Math.max(5, level * (floorY - 14));
       cinemaPeaks[i] = active ? Math.max(barH, cinemaPeaks[i] - 1.1) : barH;
       const x = gap + i * (barW + gap);
@@ -2648,11 +2699,22 @@ function bindGlobalEvents() {
   els.clearQueueBtn.addEventListener("click", handleClearQueue);
   els.cinemaClearQueueBtn.addEventListener("click", handleClearQueue);
 
-  els.eqResetBtn.addEventListener("click", () => {
+  const handleEqReset = () => {
     audioEngine.applyEqPreset("Datar");
-    renderEqPanel();
+    syncEqSliderValues();
     announce("Equalizer dikembalikan ke Datar");
-  });
+  };
+  els.eqResetBtn.addEventListener("click", handleEqReset);
+  els.cinemaEqResetBtn.addEventListener("click", handleEqReset);
+
+  const handleDirectEqSwitch = () => {
+    if (audioEngine.switchToDirectEqAudio()) {
+      syncEqDspStatus();
+      announce("Beralih ke audio langsung, Equalizer DSP 5-Band kini aktif");
+    }
+  };
+  els.eqDirectBtn.addEventListener("click", handleDirectEqSwitch);
+  els.cinemaEqDirectBtn.addEventListener("click", handleDirectEqSwitch);
 
   els.btnSpeed.addEventListener("click", cyclePlaybackSpeed);
   els.cinemaSpeedBtn.addEventListener("click", cyclePlaybackSpeed);
@@ -2804,6 +2866,15 @@ function bindGlobalEvents() {
   audioEngine.addEventListener("queue", () => renderQueuePanel());
   audioEngine.addEventListener("volume", () => syncVolumeControls());
   audioEngine.addEventListener("rate", () => syncSpeedControls());
+  audioEngine.addEventListener("eq", () => {
+    syncEqSliderValues();
+    if (uiState.drawerOpen && uiState.activeDrawerTab === "eq" && !audioEngine.isPlaying) {
+      drawDrawerEqFrame();
+    }
+    if (els.cinemaDialog.open && uiState.cinemaTab === "studio" && !audioEngine.isPlaying) {
+      drawCinemaStudioFrame();
+    }
+  });
   audioEngine.addEventListener("error", (e) => {
     if (e.detail && e.detail.message) announce(e.detail.message);
   });

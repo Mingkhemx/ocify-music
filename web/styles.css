@@ -2551,7 +2551,27 @@ select {
 .cinema-studio-wrap {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
+}
+
+.cinema-studio-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.eq-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 0.8rem;
+}
+
+.eq-direct-btn {
+  width: 100%;
+  min-height: 40px;
 }
 
 .viz-mode-bar {
@@ -2562,7 +2582,7 @@ select {
 
 .cinema-visualizer-canvas {
   width: 100%;
-  height: 144px;
+  height: 124px;
   border-radius: 10px;
   background: var(--bg);
   border: 1px solid var(--cinema-border);

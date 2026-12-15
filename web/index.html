@@ -181,9 +181,10 @@
         <div class="eq-panel">
           <div class="eq-meter-wrap">
             <div class="eq-meter-head">
-              <span class="muted-meta">Spektrum audio aktif</span>
+              <span id="eq-dsp-status" class="muted-meta">Equalizer DSP 5-Band</span>
               <button type="button" class="btn-text" id="eq-reset-btn">Reset Datar</button>
             </div>
+            <button type="button" class="btn-outline eq-direct-btn" id="eq-direct-btn" hidden>Aktifkan Audio EQ</button>
             <canvas id="eq-visualizer" width="300" height="72" aria-hidden="true"></canvas>
           </div>
           <div class="eq-presets" id="eq-presets" role="group" aria-label="Preset equalizer"></div>
@@ -451,12 +452,19 @@
 
           <div id="cinema-panel-studio" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-studio" hidden>
             <div class="cinema-studio-wrap">
-              <div class="viz-mode-bar" role="group" aria-label="Mode visualisasi audio">
-                <button type="button" class="eq-preset-btn" data-viz-mode="bars" aria-pressed="true">Spektrum 3D</button>
-                <button type="button" class="eq-preset-btn" data-viz-mode="wave" aria-pressed="false">Gelombang</button>
-                <button type="button" class="eq-preset-btn" data-viz-mode="radial" aria-pressed="false">Cincin Audio</button>
+              <div class="cinema-studio-head">
+                <div class="viz-mode-bar" role="group" aria-label="Mode visualisasi audio">
+                  <button type="button" class="eq-preset-btn" data-viz-mode="bars" aria-pressed="true">Spektrum 3D</button>
+                  <button type="button" class="eq-preset-btn" data-viz-mode="wave" aria-pressed="false">Gelombang</button>
+                  <button type="button" class="eq-preset-btn" data-viz-mode="radial" aria-pressed="false">Cincin Audio</button>
+                </div>
+                <button type="button" class="btn-text" id="cinema-eq-reset-btn">Reset</button>
               </div>
-              <canvas id="cinema-visualizer" class="cinema-visualizer-canvas" width="460" height="164" aria-hidden="true"></canvas>
+              <canvas id="cinema-visualizer" class="cinema-visualizer-canvas" width="460" height="128" aria-hidden="true"></canvas>
+              <div class="eq-status-row">
+                <span id="cinema-eq-status" class="cinema-muted">Equalizer DSP 5-Band</span>
+                <button type="button" class="btn-text" id="cinema-eq-direct-btn" hidden>Aktifkan Audio EQ</button>
+              </div>
               <div class="eq-presets" id="cinema-eq-presets" role="group" aria-label="Preset equalizer panggung"></div>
               <div class="eq-sliders" id="cinema-eq-sliders"></div>
             </div>
