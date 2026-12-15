@@ -26,6 +26,13 @@ const YT_INIT_TIMEOUT_MS = 7500;
 const YT_STALL_TIMEOUT_MS = 5500;
 const AUDIO_STALL_TIMEOUT_MS = 8000;
 
+// iOS Safari & WKWebView suspend AudioContext when screen locks, killing background audio if
+// createMediaElementSource() hijacks the native <audio> element. Keep native <audio> un-hijacked on iOS.
+const IS_IOS =
+  typeof navigator !== "undefined" &&
+  (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
+
 function resolveKey(track) {
   if (track.source === "youtube" || (track.id && track.id.startsWith("yt:"))) {
     return `yt:${track.id.replace(/^yt:/, "")}`;
@@ -158,7 +165,9 @@ class AudioEngine extends EventTarget {
   }
 
   prepareGestureUnlock() {
-    this.ensureWebAudio();
+    if (!IS_IOS) {
+      this.ensureWebAudio();
+    }
     if (!this.audioUnlocked && this.audio.paused && !this.audio.currentSrc) {
       try {
         this.audioUnlocked = true;
@@ -217,6 +226,13 @@ class AudioEngine extends EventTarget {
         this.recordedCurrentPlay = true;
         store.recordPlay(this.currentTrack);
       }
+      if ("mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.playbackState = "playing";
+        } catch {
+          // Ignore unsupported playbackState.
+        }
+      }
       this.emit("state");
     });
     this.audio.addEventListener("canplay", () => {
@@ -230,6 +246,13 @@ class AudioEngine extends EventTarget {
     this.audio.addEventListener("pause", () => {
       if (this.mode !== "audio" || this.audio.src === SILENT_UNLOCK_WAV) return;
       if (!this.wantPlay) this.buffering = false;
+      if ("mediaSession" in navigator) {
+        try {
+          navigator.mediaSession.playbackState = "paused";
+        } catch {
+          // Ignore unsupported playbackState.
+        }
+      }
       this.emit("state");
     });
     this.audio.addEventListener("durationchange", forward("time"));
@@ -1201,6 +1224,13 @@ class AudioEngine extends EventTarget {
       };
     }
     if (this.mode === "audio") {
+      if (IS_IOS && !this.eqConnected) {
+        return {
+          active: false,
+          canSwitchDirect: false,
+          text: "Mode Audio Latar iOS aktif (kunci layar & pindah aplikasi tetap berjalan lancar).",
+        };
+      }
       return {
         active: true,
         canSwitchDirect: false,
@@ -1251,7 +1281,7 @@ class AudioEngine extends EventTarget {
   }
 
   applyEqBand(index, gainDb) {
-    this.ensureWebAudio();
+    if (!IS_IOS) this.ensureWebAudio();
     const gains = [...store.state.eqGains];
     gains[index] = Math.max(-12, Math.min(12, Number(gainDb) || 0));
     this.applyFilterGain(index, gains[index]);
@@ -1262,7 +1292,7 @@ class AudioEngine extends EventTarget {
   applyEqPreset(name) {
     const preset = EQ_PRESETS[name];
     if (!preset) return;
-    this.ensureWebAudio();
+    if (!IS_IOS) this.ensureWebAudio();
     preset.forEach((gain, idx) => {
       this.applyFilterGain(idx, gain);
     });
@@ -1285,7 +1315,7 @@ class AudioEngine extends EventTarget {
       this.analyser.getByteFrequencyData(targetArray);
       return true;
     }
-    if (this.mode === "embed") {
+    if (this.mode === "embed" || (this.mode === "audio" && !this.analyser)) {
       const t = performance.now() / 1000;
       const gains = store.state.eqGains || [0, 0, 0, 0, 0];
       for (let i = 0; i < targetArray.length; i += 1) {
@@ -1310,7 +1340,7 @@ class AudioEngine extends EventTarget {
       this.analyser.getByteTimeDomainData(targetArray);
       return true;
     }
-    if (this.mode === "embed") {
+    if (this.mode === "embed" || (this.mode === "audio" && !this.analyser)) {
       const t = performance.now() / 1000;
       const gains = store.state.eqGains || [0, 0, 0, 0, 0];
       const bassBoost = 1 + (gains[0] || 0) / 24;
@@ -1334,15 +1364,21 @@ class AudioEngine extends EventTarget {
       navigator.mediaSession.metadata = new MediaMetadata({
         title: track.title,
         artist: track.artist,
-        album: track.album,
+        album: track.album || "Ocify Music",
         artwork: track.artwork
           ? [{ src: track.artwork, sizes: "512x512", type: "image/jpeg" }]
           : [],
       });
+      navigator.mediaSession.playbackState = this.isPlaying ? "playing" : "paused";
       navigator.mediaSession.setActionHandler("play", () => this.play());
       navigator.mediaSession.setActionHandler("pause", () => this.pause());
       navigator.mediaSession.setActionHandler("previoustrack", () => this.prev());
       navigator.mediaSession.setActionHandler("nexttrack", () => this.next());
+      navigator.mediaSession.setActionHandler("seekto", (details) => {
+        if (details && Number.isFinite(details.seekTime)) {
+          this.seek(details.seekTime);
+        }
+      });
     } catch {
       // Ignore MediaSession failures on unsupported platforms.
     }

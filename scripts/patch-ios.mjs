@@ -61,6 +61,8 @@ function patchAppDelegate() {
   }
 
   const audioHelper = `
+    private var bgTaskId: UIBackgroundTaskIdentifier = .invalid
+
     private func configureBackgroundAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
@@ -71,20 +73,51 @@ function patchAppDelegate() {
             print("Ocify AVAudioSession error: \\(error)")
         }
     }
+
+    private func registerAudioInterruptionObserver() {
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard
+                let info = notification.userInfo,
+                let typeVal = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+                let type = AVAudioSession.InterruptionType(rawValue: typeVal)
+            else { return }
+            if type == .ended {
+                self?.configureBackgroundAudioSession()
+            }
+        }
+    }
+
+    private func keepAudioAliveOnBackground(_ application: UIApplication) {
+        configureBackgroundAudioSession()
+        if bgTaskId != .invalid {
+            application.endBackgroundTask(bgTaskId)
+            bgTaskId = .invalid
+        }
+        bgTaskId = application.beginBackgroundTask(withName: "OcifyAudioTransition") { [weak self] in
+            if let id = self?.bgTaskId, id != .invalid {
+                application.endBackgroundTask(id)
+                self?.bgTaskId = .invalid
+            }
+        }
+    }
 `;
 
   if (!swift.includes("configureBackgroundAudioSession")) {
     swift = swift.replace(
       /(didFinishLaunchingWithOptions[\s\S]*?)(return true)/,
-      "$1configureBackgroundAudioSession()\n        $2"
+      "$1configureBackgroundAudioSession()\n        registerAudioInterruptionObserver()\n        $2"
     );
     swift = swift.replace(
       /func applicationDidEnterBackground\(_ application: UIApplication\) \{/,
-      "func applicationDidEnterBackground(_ application: UIApplication) {\n        configureBackgroundAudioSession()"
+      "func applicationDidEnterBackground(_ application: UIApplication) {\n        keepAudioAliveOnBackground(application)"
     );
     swift = swift.replace(
       /func applicationDidBecomeActive\(_ application: UIApplication\) \{/,
-      "func applicationDidBecomeActive(_ application: UIApplication) {\n        configureBackgroundAudioSession()"
+      "func applicationDidBecomeActive(_ application: UIApplication) {\n        configureBackgroundAudioSession()\n        if bgTaskId != .invalid {\n            application.endBackgroundTask(bgTaskId)\n            bgTaskId = .invalid\n        }"
     );
     const lastBrace = swift.lastIndexOf("}");
     if (lastBrace < 0) {

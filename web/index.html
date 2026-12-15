@@ -2,7 +2,7 @@
 <html lang="id" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Ocify: Pemutar Musik Web Ringan</title>
   <meta name="description" content="Pemutar musik web ringan bertenaga Rust dengan streaming lagu penuh, chart Indonesia dan global terbaru, lirik sinkron, serta equalizer 5-band.">
   <meta name="theme-color" content="#131110" id="meta-theme-color">
@@ -192,6 +192,16 @@
           >
             <span class="btn-icon" data-icon="queue" aria-hidden="true"></span>
             <span class="drawer-btn-text">Panel Putar</span>
+          </button>
+          <button
+            type="button"
+            class="btn-outline account-trigger-btn"
+            id="account-btn"
+            aria-label="Masuk atau buka profil"
+            title="Akun & Profil"
+          >
+            <span class="account-btn-avatar" id="account-btn-avatar" aria-hidden="true"></span>
+            <span class="account-btn-label" id="account-btn-label">Masuk</span>
           </button>
         </div>
       </header>
@@ -393,6 +403,90 @@
       <div class="dialog-actions">
         <button type="button" class="btn-outline" id="quick-new-playlist-btn">Buat Playlist Baru</button>
         <button type="button" class="btn-primary" data-close-dialog="add-to-playlist-dialog">Selesai</button>
+      </div>
+    </div>
+  </dialog>
+
+  <dialog id="account-dialog" class="ocify-dialog account-dialog liquid-glass-panel" aria-modal="true" aria-labelledby="account-dialog-title">
+    <span class="liquid-sheen" aria-hidden="true"></span>
+    <div class="dialog-body">
+      <div class="dialog-header">
+        <h2 id="account-dialog-title">Akun Ocify</h2>
+        <button type="button" class="icon-btn icon-btn-sm liquid-glass-orb" data-close-dialog="account-dialog" aria-label="Tutup dialog akun"></button>
+      </div>
+
+      <div id="auth-view" class="auth-view">
+        <div class="auth-tabs" id="auth-tabs" role="tablist" aria-label="Mode autentikasi">
+          <span class="seg-liquid-indicator" id="auth-tab-indicator" aria-hidden="true"></span>
+          <button type="button" role="tab" id="auth-tab-login" aria-selected="true" tabindex="0">Masuk</button>
+          <button type="button" role="tab" id="auth-tab-register" aria-selected="false" tabindex="-1">Daftar</button>
+        </div>
+
+        <form id="auth-form" class="auth-form" novalidate>
+          <div class="field-group" id="auth-name-group" hidden>
+            <label for="auth-name-input">Nama lengkap</label>
+            <input type="text" id="auth-name-input" name="name" maxlength="48" placeholder="Nama tampilan Anda" autocomplete="name">
+          </div>
+          <div class="field-group">
+            <label for="auth-email-input">Email atau username</label>
+            <input type="text" id="auth-email-input" name="email" maxlength="80" placeholder="nama@email.com atau username" autocomplete="username" required>
+          </div>
+          <div class="field-group">
+            <label for="auth-password-input">Kata sandi</label>
+            <input type="password" id="auth-password-input" name="password" maxlength="64" placeholder="Minimal 4 karakter" autocomplete="current-password" required>
+          </div>
+          <p id="auth-error" class="field-error" role="alert" hidden></p>
+          <button type="submit" class="btn-primary auth-submit-btn" id="auth-submit-btn">Masuk ke Ocify</button>
+        </form>
+      </div>
+
+      <div id="profile-view" class="profile-view" hidden>
+        <div class="profile-hero">
+          <div class="profile-avatar-lg" id="profile-avatar-lg" aria-hidden="true">OC</div>
+          <div class="profile-identity">
+            <span class="profile-badge">Anggota Ocify</span>
+            <h3 id="profile-display-name" class="profile-name"></h3>
+            <p id="profile-email-label" class="muted-meta"></p>
+          </div>
+        </div>
+
+        <div class="profile-stats">
+          <div class="profile-stat-card">
+            <span class="profile-stat-val" id="stat-plays">0</span>
+            <span class="profile-stat-label">Diputar</span>
+          </div>
+          <div class="profile-stat-card">
+            <span class="profile-stat-val" id="stat-liked">0</span>
+            <span class="profile-stat-label">Disukai</span>
+          </div>
+          <div class="profile-stat-card">
+            <span class="profile-stat-val" id="stat-playlists">0</span>
+            <span class="profile-stat-label">Playlist</span>
+          </div>
+        </div>
+
+        <form id="profile-edit-form" class="profile-edit-row" novalidate>
+          <label for="profile-rename-input" class="sr-only">Ubah nama profil</label>
+          <input type="text" id="profile-rename-input" maxlength="48" placeholder="Ubah nama tampilan">
+          <button type="submit" class="btn-outline">Simpan</button>
+        </form>
+        <p id="profile-edit-msg" class="muted-meta" hidden></p>
+
+        <button type="button" class="btn-outline profile-logout-btn" id="profile-logout-btn">
+          <span data-icon="logout" aria-hidden="true"></span>
+          <span>Keluar Akun</span>
+        </button>
+      </div>
+
+      <div class="app-version-card">
+        <div class="app-version-brand">
+          <img src="/logo.png" alt="" width="34" height="34" class="app-version-logo">
+          <div>
+            <strong class="app-version-name">Ocify Music</strong>
+            <span class="app-version-platform" id="app-platform-label">Web App · Auto-Update</span>
+          </div>
+        </div>
+        <span class="app-version-pill" id="app-version-pill">v1.5.0</span>
       </div>
     </div>
   </dialog>

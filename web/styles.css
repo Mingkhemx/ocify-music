@@ -145,6 +145,8 @@
 html {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
+  touch-action: manipulation;
+  overscroll-behavior-y: auto;
 }
 
 body {
@@ -157,6 +159,8 @@ body {
   font-size: 0.9375rem;
   line-height: 1.5;
   overflow-x: hidden;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 body::before {
@@ -194,6 +198,16 @@ input[type="submit"],
 input[type="button"],
 input[type="range"] {
   cursor: pointer;
+}
+
+a,
+button,
+[role="button"],
+[role="tab"],
+input,
+select {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 :disabled,
@@ -633,6 +647,49 @@ select {
 .topbar-actions .drawer-open-btn[aria-expanded="true"] {
   background: var(--glass-bg-hover);
   border-color: var(--glass-accent-text);
+}
+
+.account-trigger-btn {
+  border-radius: var(--radius-round);
+  background: var(--glass-bg-elevated);
+  border-color: var(--glass-border);
+  color: var(--glass-text);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top);
+  padding: 0 14px 0 8px;
+  gap: 8px;
+}
+
+.account-trigger-btn:hover:not(:disabled) {
+  background: var(--glass-bg-hover);
+  border-color: var(--glass-accent-text);
+}
+
+.account-btn-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: rgba(128, 118, 110, 0.18);
+  color: var(--glass-text);
+  flex-shrink: 0;
+}
+
+.account-trigger-btn.is-logged-in .account-btn-avatar {
+  background: var(--accent);
+  color: var(--accent-ink);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+.account-btn-label {
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .topbar-actions .mobile-theme-btn {
@@ -2515,6 +2572,242 @@ select {
   gap: 10px;
 }
 
+/* Account, Login, Profile & App Version Dialog */
+.account-dialog {
+  width: min(420px, calc(100vw - 24px));
+}
+
+.auth-view,
+.profile-view {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-tabs {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: var(--radius-round);
+  background: rgba(128, 118, 110, 0.16);
+  border: 1px solid var(--glass-border);
+}
+
+.auth-tabs [role="tab"] {
+  position: relative;
+  z-index: 1;
+  min-height: 42px;
+  border: 0;
+  border-radius: var(--radius-round);
+  background: transparent;
+  color: var(--glass-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  transition: color var(--transition-fast);
+}
+
+.auth-tabs [role="tab"][aria-selected="true"] {
+  color: var(--glass-text);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.auth-form input,
+.profile-edit-row input {
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+  background: var(--glass-bg-elevated);
+  color: var(--glass-text);
+  font-size: 16px;
+}
+
+.auth-form input:focus,
+.profile-edit-row input:focus {
+  outline: 2px solid var(--accent-text);
+  outline-offset: 1px;
+}
+
+.auth-submit-btn {
+  width: 100%;
+  min-height: 48px;
+  border-radius: var(--radius-round);
+  margin-top: 4px;
+}
+
+.profile-hero {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border-radius: 18px;
+  background: var(--glass-bg-elevated);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top);
+}
+
+.profile-avatar-lg {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, var(--accent) 0%, #f09457 100%);
+  color: #131110;
+  font-family: var(--font-display);
+  font-size: 1.35rem;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: inset 0 1.5px 0 rgba(255, 255, 255, 0.45), 0 8px 18px rgba(232, 106, 68, 0.28);
+}
+
+.profile-identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.profile-badge {
+  align-self: flex-start;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--glass-accent-text);
+}
+
+.profile-name {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-identity .muted-meta {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.profile-stat-card {
+  padding: 12px 8px;
+  border-radius: 16px;
+  background: var(--glass-bg-elevated);
+  border: 1px solid var(--glass-border);
+  box-shadow: inset 0 1px 0 var(--glass-rim-top);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.profile-stat-val {
+  font-family: var(--font-display);
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--glass-text);
+}
+
+.profile-stat-label {
+  font-size: 0.72rem;
+  color: var(--glass-muted);
+}
+
+.profile-edit-row {
+  display: flex;
+  gap: 8px;
+}
+
+.profile-edit-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-edit-row .btn-outline {
+  border-radius: 14px;
+  padding: 0 16px;
+}
+
+.profile-logout-btn {
+  width: 100%;
+  border-radius: var(--radius-round);
+  border-color: var(--glass-border);
+  background: var(--glass-bg-elevated);
+  color: var(--status-error);
+}
+
+.app-version-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-top: 2px;
+  border-radius: 16px;
+  background: rgba(128, 118, 110, 0.12);
+  border: 1px solid var(--glass-border);
+}
+
+.app-version-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.app-version-brand > div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.app-version-logo {
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.app-version-name {
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: var(--glass-text);
+}
+
+.app-version-platform {
+  font-size: 0.75rem;
+  color: var(--glass-muted);
+}
+
+.app-version-pill {
+  padding: 5px 11px;
+  border-radius: var(--radius-round);
+  background: var(--glass-bg-elevated);
+  border: 1px solid var(--glass-border);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--glass-accent-text);
+  flex-shrink: 0;
+}
+
 /* Full-Screen Now Playing Cinema Stage */
 .cinema-stage-dialog {
   width: 100vw;
@@ -3248,20 +3541,57 @@ select {
   }
 }
 
+/* Hardware-accelerated 120fps Liquid Glass on touch/mobile iOS & Android (no SVG backdrop software rasterize) */
+@media (max-width: 900px), (hover: none), (pointer: coarse) {
+  .liquid-glass-dock,
+  .liquid-glass-lens,
+  .liquid-glass-bar,
+  .liquid-glass-panel,
+  .liquid-glass-nav,
+  .liquid-glass-orb,
+  .liquid-glass-pill {
+    -webkit-backdrop-filter: blur(20px) saturate(190%);
+    backdrop-filter: blur(20px) saturate(190%);
+  }
+
+  .liquid-sheen {
+    display: none;
+  }
+
+  .track-table,
+  .release-grid,
+  .frequent-grid,
+  .album-shelf {
+    contain: layout style;
+  }
+
+  .topbar,
+  .player-bar,
+  .mobile-bottom-nav {
+    transform: translateZ(0);
+    -webkit-transform: translateZ(0);
+  }
+}
+
 @media (max-width: 680px) {
+  body::before {
+    display: none;
+  }
+
   body::after {
     content: "";
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
-    height: 118px;
+    height: 108px;
     z-index: 54;
     pointer-events: none;
+    transform: translateZ(0);
     background: linear-gradient(
       to top,
       var(--bg) 0%,
-      rgba(19, 17, 16, 0.45) 48%,
+      rgba(19, 17, 16, 0.42) 48%,
       transparent 100%
     );
   }
@@ -3270,9 +3600,19 @@ select {
     background: linear-gradient(
       to top,
       var(--bg) 0%,
-      rgba(247, 243, 237, 0.52) 48%,
+      rgba(247, 243, 237, 0.48) 48%,
       transparent 100%
     );
+  }
+
+  .hero-ambient-bg {
+    display: none;
+  }
+
+  .topbar-search input,
+  .field-group input,
+  .search-page-field input {
+    font-size: 16px;
   }
 
   .app-shell,
@@ -3288,6 +3628,29 @@ select {
   .topbar .mobile-brand-link,
   .topbar-actions .mobile-theme-btn {
     display: inline-flex;
+  }
+
+  /* On mobile, replace Panel Putar button with Profile/Login orb (Antrean/Lirik/EQ already live in Cinema Stage) */
+  .topbar-actions .drawer-open-btn {
+    display: none;
+  }
+
+  .account-trigger-btn {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .account-trigger-btn .account-btn-label {
+    display: none;
+  }
+
+  .account-trigger-btn .account-btn-avatar {
+    width: 32px;
+    height: 32px;
+    font-size: 0.78rem;
   }
 
   .topbar {
@@ -3507,13 +3870,14 @@ select {
     display: flex;
     align-items: center;
     gap: 2px;
-    touch-action: pan-y;
+    touch-action: none;
+    -webkit-user-select: none;
     user-select: none;
     transition:
-      flex-basis 400ms cubic-bezier(0.22, 1, 0.36, 1),
-      max-width 400ms cubic-bezier(0.22, 1, 0.36, 1),
-      height 360ms cubic-bezier(0.22, 1, 0.36, 1),
-      padding 360ms cubic-bezier(0.22, 1, 0.36, 1);
+      flex-basis 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      max-width 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 320ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding 320ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .nav-liquid-indicator {
@@ -3521,6 +3885,7 @@ select {
     top: 5px;
     bottom: 5px;
     left: 0;
+    width: var(--ind-w, calc((100% - 16px) / 3));
     border-radius: var(--radius-round);
     background: var(--glass-bg-elevated);
     border: 1px solid var(--glass-border);
@@ -3531,15 +3896,12 @@ select {
     pointer-events: none;
     z-index: 1;
     opacity: 0;
-    transform: translate3d(var(--ind-x, 6px), 0, 0) scaleX(var(--ind-sx, 1)) scaleY(var(--ind-sy, 1));
-    width: var(--ind-w, 84px);
+    transform: translate3d(var(--ind-x, 6px), 0, 0) scale3d(var(--ind-sx, 1), var(--ind-sy, 1), 1);
     transform-origin: center center;
-    will-change: transform, width;
+    will-change: transform;
     transition:
-      transform 460ms cubic-bezier(0.32, 1.24, 0.42, 1),
-      width 460ms cubic-bezier(0.32, 1.24, 0.42, 1),
-      opacity 220ms ease,
-      box-shadow 220ms ease;
+      transform 420ms cubic-bezier(0.32, 1.18, 0.42, 1),
+      opacity 180ms ease;
   }
 
   .nav-liquid-indicator.is-ready {
@@ -3549,24 +3911,13 @@ select {
   .nav-liquid-indicator.is-gliding {
     --ind-sx: 1.07;
     --ind-sy: 0.93;
-    box-shadow:
-      inset 0 1.5px 0 var(--glass-rim-top),
-      inset 0 0 18px var(--glass-inner-glow),
-      0 10px 24px rgba(0, 0, 0, 0.24);
   }
 
   .nav-liquid-indicator.is-scrubbing {
     --ind-sx: 1.05;
     --ind-sy: 1.04;
-    transition:
-      width 160ms ease,
-      opacity 160ms ease,
-      box-shadow 160ms ease;
+    transition: opacity 120ms ease;
     background: var(--glass-bg-hover);
-    box-shadow:
-      inset 0 2px 0 var(--glass-rim-top),
-      inset 0 0 20px var(--glass-inner-glow),
-      0 12px 28px rgba(0, 0, 0, 0.28);
   }
 
   .mobile-nav-item {

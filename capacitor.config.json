@@ -2,6 +2,11 @@
   "appId": "com.ocify.music",
   "appName": "Ocify",
   "webDir": "web",
+  "server": {
+    "url": "https://ocify-music.vercel.app",
+    "cleartext": false,
+    "errorPath": "offline.html"
+  },
   "ios": {
     "contentInset": "never",
     "backgroundColor": "#131110",

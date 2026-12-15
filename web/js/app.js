@@ -9,6 +9,8 @@ const liveStatus = document.getElementById("live-status");
 const utilityDrawer = document.getElementById("utility-drawer");
 const playerBar = document.getElementById("player-bar");
 
+const APP_VERSION = "v1.5.0";
+
 const els = {
   sidebarToggle: document.getElementById("sidebar-toggle-btn"),
   sidebarNewPlaylist: document.getElementById("sidebar-new-playlist-btn"),
@@ -20,6 +22,36 @@ const els = {
   topbarSearchForm: document.getElementById("topbar-search-form"),
   topbarSearchInput: document.getElementById("topbar-search-input"),
   toggleDrawerBtn: document.getElementById("toggle-drawer-btn"),
+  accountBtn: document.getElementById("account-btn"),
+  accountBtnAvatar: document.getElementById("account-btn-avatar"),
+  accountBtnLabel: document.getElementById("account-btn-label"),
+  accountDialog: document.getElementById("account-dialog"),
+  accountDialogTitle: document.getElementById("account-dialog-title"),
+  authView: document.getElementById("auth-view"),
+  authTabs: document.getElementById("auth-tabs"),
+  authTabIndicator: document.getElementById("auth-tab-indicator"),
+  authTabLogin: document.getElementById("auth-tab-login"),
+  authTabRegister: document.getElementById("auth-tab-register"),
+  authForm: document.getElementById("auth-form"),
+  authNameGroup: document.getElementById("auth-name-group"),
+  authNameInput: document.getElementById("auth-name-input"),
+  authEmailInput: document.getElementById("auth-email-input"),
+  authPasswordInput: document.getElementById("auth-password-input"),
+  authError: document.getElementById("auth-error"),
+  authSubmitBtn: document.getElementById("auth-submit-btn"),
+  profileView: document.getElementById("profile-view"),
+  profileAvatarLg: document.getElementById("profile-avatar-lg"),
+  profileDisplayName: document.getElementById("profile-display-name"),
+  profileEmailLabel: document.getElementById("profile-email-label"),
+  statPlays: document.getElementById("stat-plays"),
+  statLiked: document.getElementById("stat-liked"),
+  statPlaylists: document.getElementById("stat-playlists"),
+  profileEditForm: document.getElementById("profile-edit-form"),
+  profileRenameInput: document.getElementById("profile-rename-input"),
+  profileEditMsg: document.getElementById("profile-edit-msg"),
+  profileLogoutBtn: document.getElementById("profile-logout-btn"),
+  appPlatformLabel: document.getElementById("app-platform-label"),
+  appVersionPill: document.getElementById("app-version-pill"),
   closeDrawerBtn: document.getElementById("close-drawer-btn"),
   lyricsContent: document.getElementById("lyrics-content"),
   queueList: document.getElementById("queue-list"),
@@ -939,9 +971,6 @@ async function renderHomeView(signal) {
       throw homeRes.reason;
     }
     const data = homeRes.value;
-    if (data && data.runtime === "vercel-serverless") {
-      audioEngine.setServerDirectYtSupport(false);
-    }
     const recTracks =
       recRes.status === "fulfilled" && Array.isArray(recRes.value?.tracks)
         ? recRes.value.tracks
@@ -2900,6 +2929,101 @@ function wireTablistKeys(tablist) {
   });
 }
 
+function getUserInitials(name) {
+  const parts = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (parts.length === 0) return "OC";
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
+function getAppPlatformText() {
+  const isCapacitor = Boolean(window.Capacitor && window.Capacitor.isNativePlatform?.());
+  const isStandalone =
+    window.matchMedia?.("(display-mode: standalone)").matches ||
+    window.navigator?.standalone === true;
+  if (isCapacitor) return "iOS App · Auto-Update Aktif";
+  if (isStandalone) return "PWA App · Auto-Update Aktif";
+  return "Web App · Auto-Update Aktif";
+}
+
+let activeAuthMode = "login";
+
+function setAuthMode(mode, immediate = false) {
+  activeAuthMode = mode === "register" ? "register" : "login";
+  const isRegister = activeAuthMode === "register";
+  els.authTabLogin.setAttribute("aria-selected", String(!isRegister));
+  els.authTabLogin.tabIndex = isRegister ? -1 : 0;
+  els.authTabRegister.setAttribute("aria-selected", String(isRegister));
+  els.authTabRegister.tabIndex = isRegister ? 0 : -1;
+  els.authNameGroup.hidden = !isRegister;
+  els.authNameInput.required = isRegister;
+  els.authPasswordInput.setAttribute(
+    "autocomplete",
+    isRegister ? "new-password" : "current-password"
+  );
+  els.authSubmitBtn.textContent = isRegister ? "Buat Akun Ocify" : "Masuk ke Ocify";
+  els.authError.hidden = true;
+  requestAnimationFrame(() => {
+    syncSegmentedIndicator(els.authTabs, els.authTabIndicator, immediate);
+  });
+}
+
+function syncAccountUI() {
+  const user = store.getUser();
+  if (els.appVersionPill) els.appVersionPill.textContent = APP_VERSION;
+  if (els.appPlatformLabel) els.appPlatformLabel.textContent = getAppPlatformText();
+
+  if (user) {
+    const initials = getUserInitials(user.name);
+    els.accountBtn.classList.add("is-logged-in");
+    els.accountBtn.setAttribute("aria-label", `Profil ${user.name}`);
+    els.accountBtn.title = `Profil ${user.name}`;
+    els.accountBtnAvatar.textContent = initials;
+    els.accountBtnLabel.textContent = user.name;
+
+    els.accountDialogTitle.textContent = "Profil Anda";
+    els.authView.hidden = true;
+    els.profileView.hidden = false;
+    els.profileAvatarLg.textContent = initials;
+    els.profileDisplayName.textContent = user.name;
+    els.profileEmailLabel.textContent = user.email;
+    els.profileRenameInput.value = user.name;
+
+    const stats = store.getListeningStats();
+    els.statPlays.textContent = String(stats.totalPlays);
+    els.statLiked.textContent = String(stats.likedCount);
+    els.statPlaylists.textContent = String(stats.playlistCount);
+  } else {
+    els.accountBtn.classList.remove("is-logged-in");
+    els.accountBtn.setAttribute("aria-label", "Masuk atau daftar akun Ocify");
+    els.accountBtn.title = "Masuk / Daftar";
+    els.accountBtnAvatar.replaceChildren(createIcon("user", 17));
+    els.accountBtnLabel.textContent = "Masuk";
+
+    els.accountDialogTitle.textContent = "Masuk ke Ocify";
+    els.authView.hidden = false;
+    els.profileView.hidden = true;
+  }
+}
+
+function openAccountDialog() {
+  if (uiState.drawerOpen) setDrawerState(false);
+  setMobileNavMinimized(false);
+  els.authError.hidden = true;
+  els.profileEditMsg.hidden = true;
+  syncAccountUI();
+  if (!els.accountDialog.open) {
+    els.accountDialog.showModal();
+  }
+  if (!store.getUser()) {
+    setAuthMode(activeAuthMode, true);
+    requestAnimationFrame(() => els.authEmailInput.focus());
+  }
+}
+
 function bindGlobalEvents() {
   els.sidebarToggle.addEventListener("click", () => {
     store.setSidebarCollapsed(!store.state.sidebarCollapsed);
@@ -3073,11 +3197,26 @@ function bindGlobalEvents() {
     let scrubActive = false;
     let scrubSuppressClick = false;
     let scrubTargetLink = null;
+    let scrubMetrics = null;
+    let scrubPendingX = 0;
+    let scrubRaf = 0;
+
+    const flushScrubTransform = () => {
+      scrubRaf = 0;
+      if (!scrubActive || !mobileIndicator) return;
+      mobileIndicator.style.setProperty("--ind-x", `${scrubPendingX.toFixed(1)}px`);
+      mobileIndicator.dataset.indX = String(scrubPendingX);
+    };
 
     const clearScrubState = () => {
       scrubPointerId = null;
       scrubActive = false;
       scrubTargetLink = null;
+      scrubMetrics = null;
+      if (scrubRaf) {
+        cancelAnimationFrame(scrubRaf);
+        scrubRaf = 0;
+      }
       if (mobileIndicator) mobileIndicator.classList.remove("is-scrubbing");
       mobileTabPill.querySelectorAll(".mobile-nav-item").forEach((item) => {
         item.classList.remove("is-scrub-target");
@@ -3113,50 +3252,69 @@ function bindGlobalEvents() {
       scrubStartX = e.clientX;
       scrubActive = false;
       scrubTargetLink = null;
+
+      // Measure once on pointerdown so pointermove never triggers synchronous layout reflow on iOS.
+      const pillRect = mobileTabPill.getBoundingClientRect();
+      const items = Array.from(mobileTabPill.querySelectorAll(".mobile-nav-item")).map((node) => ({
+        node,
+        left: node.offsetLeft,
+        width: node.offsetWidth,
+        center: node.offsetLeft + node.offsetWidth / 2,
+      }));
+      const avgW = items[0]?.width || Math.max(60, (pillRect.width - 12) / Math.max(1, items.length));
+      scrubMetrics = {
+        pillLeft: pillRect.left,
+        pillWidth: pillRect.width,
+        avgW,
+        minX: 6,
+        maxX: Math.max(6, pillRect.width - avgW - 6),
+        items,
+      };
     });
 
     mobileTabPill.addEventListener("pointermove", (e) => {
-      if (scrubPointerId === null || e.pointerId !== scrubPointerId || !mobileIndicator) return;
-      if (!scrubActive && Math.abs(e.clientX - scrubStartX) > 8) {
+      if (
+        scrubPointerId === null ||
+        e.pointerId !== scrubPointerId ||
+        !mobileIndicator ||
+        !scrubMetrics
+      ) {
+        return;
+      }
+      if (!scrubActive && Math.abs(e.clientX - scrubStartX) > 6) {
         scrubActive = true;
         try {
           mobileTabPill.setPointerCapture(e.pointerId);
         } catch {
           // Ignore pointer capture rejection on synthetic events.
         }
+        mobileIndicator.style.setProperty("--ind-w", `${scrubMetrics.avgW.toFixed(1)}px`);
         mobileIndicator.classList.add("is-ready", "is-scrubbing");
       }
       if (!scrubActive) return;
 
-      const pillRect = mobileTabPill.getBoundingClientRect();
-      const items = Array.from(mobileTabPill.querySelectorAll(".mobile-nav-item"));
-      if (items.length === 0) return;
+      const relX = e.clientX - scrubMetrics.pillLeft;
+      const rawX = relX - scrubMetrics.avgW / 2;
+      scrubPendingX = Math.min(scrubMetrics.maxX, Math.max(scrubMetrics.minX, rawX));
+      if (!scrubRaf) {
+        scrubRaf = requestAnimationFrame(flushScrubTransform);
+      }
 
-      const avgW = items[0].offsetWidth || (pillRect.width - 12) / items.length;
-      const minX = 6;
-      const maxX = Math.max(minX, pillRect.width - avgW - 6);
-      const rawX = e.clientX - pillRect.left - avgW / 2;
-      const clampedX = Math.min(maxX, Math.max(minX, rawX));
-
-      mobileIndicator.style.setProperty("--ind-x", `${clampedX.toFixed(1)}px`);
-      mobileIndicator.style.setProperty("--ind-w", `${avgW.toFixed(1)}px`);
-      mobileIndicator.dataset.indX = String(clampedX);
-
-      let nearest = items[0];
+      let nearest = scrubMetrics.items[0];
       let bestDist = Infinity;
-      const centerX = e.clientX - pillRect.left;
-      for (const item of items) {
-        const itemCenter = item.offsetLeft + item.offsetWidth / 2;
-        const dist = Math.abs(centerX - itemCenter);
+      for (const entry of scrubMetrics.items) {
+        const dist = Math.abs(relX - entry.center);
         if (dist < bestDist) {
           bestDist = dist;
-          nearest = item;
+          nearest = entry;
         }
       }
-      scrubTargetLink = nearest;
-      items.forEach((item) => {
-        item.classList.toggle("is-scrub-target", item === nearest);
-      });
+      if (nearest && scrubTargetLink !== nearest.node) {
+        scrubTargetLink = nearest.node;
+        for (const entry of scrubMetrics.items) {
+          entry.node.classList.toggle("is-scrub-target", entry.node === nearest.node);
+        }
+      }
     });
 
     const finishScrub = (e) => {
@@ -3195,25 +3353,88 @@ function bindGlobalEvents() {
   }
 
   let lastScrollY = window.scrollY;
+  let scrollTicking = false;
   window.addEventListener(
     "scroll",
     () => {
-      if (!isMobileNavViewport()) return;
-      const y = window.scrollY;
-      const delta = y - lastScrollY;
-      if (y <= 40) {
-        setMobileNavMinimized(false);
-        lastScrollY = y;
-      } else if (delta > 28 && y > 96) {
-        setMobileNavMinimized(true);
-        lastScrollY = y;
-      } else if (delta < -18) {
-        setMobileNavMinimized(false);
-        lastScrollY = y;
-      }
+      if (!isMobileNavViewport() || scrollTicking) return;
+      scrollTicking = true;
+      requestAnimationFrame(() => {
+        scrollTicking = false;
+        const y = window.scrollY;
+        const maxScroll = Math.max(
+          0,
+          document.documentElement.scrollHeight - window.innerHeight
+        );
+        // Ignore iOS rubber-band overscroll bounce at the top/bottom edges.
+        if (y < 0 || (maxScroll > 0 && y > maxScroll)) return;
+        const delta = y - lastScrollY;
+        if (y <= 44) {
+          setMobileNavMinimized(false);
+          lastScrollY = y;
+        } else if (delta > 34 && y > 110) {
+          setMobileNavMinimized(true);
+          lastScrollY = y;
+        } else if (delta < -22) {
+          setMobileNavMinimized(false);
+          lastScrollY = y;
+        }
+      });
     },
     { passive: true }
   );
+
+  // Prevent iOS Safari / WKWebView pinch-zoom gestures so the app stays locked 1:1 native scale.
+  const preventGesture = (e) => e.preventDefault();
+  document.addEventListener("gesturestart", preventGesture, { passive: false });
+  document.addEventListener("gesturechange", preventGesture, { passive: false });
+
+  els.accountBtn.addEventListener("click", () => openAccountDialog());
+  wireTablistKeys(els.authTabs);
+  els.authTabLogin.addEventListener("click", () => setAuthMode("login"));
+  els.authTabRegister.addEventListener("click", () => setAuthMode("register"));
+
+  els.authForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const payload = {
+      name: els.authNameInput.value,
+      email: els.authEmailInput.value,
+      password: els.authPasswordInput.value,
+    };
+    const res =
+      activeAuthMode === "register"
+        ? store.registerAccount(payload)
+        : store.loginAccount(payload);
+    if (!res.ok) {
+      els.authError.textContent = res.error;
+      els.authError.hidden = false;
+      return;
+    }
+    els.authError.hidden = true;
+    els.authForm.reset();
+    syncAccountUI();
+    announce(`Berhasil masuk sebagai ${res.user.name}`);
+  });
+
+  els.profileEditForm.addEventListener("submit", (e) => {
+    e.preventDefault();
+    const res = store.updateProfileName(els.profileRenameInput.value);
+    els.profileEditMsg.textContent = res.ok
+      ? "Nama profil berhasil diperbarui."
+      : res.error;
+    els.profileEditMsg.hidden = false;
+    if (res.ok) {
+      syncAccountUI();
+      announce(`Nama profil diubah menjadi ${res.user.name}`);
+    }
+  });
+
+  els.profileLogoutBtn.addEventListener("click", () => {
+    store.logoutAccount();
+    syncAccountUI();
+    setAuthMode("login", true);
+    announce("Anda telah keluar dari akun Ocify");
+  });
   els.cinemaMobileQueueBtn.addEventListener("click", () => setCinemaSheetOpen(true, "queue"));
   els.cinemaMobileLyricsBtn.addEventListener("click", () => setCinemaSheetOpen(true, "lyrics"));
   els.cinemaMobileStudioBtn.addEventListener("click", () => setCinemaSheetOpen(true, "studio"));
@@ -3390,6 +3611,7 @@ function init() {
   hydrateStaticIcons();
   applyTheme();
   applySidebarState();
+  syncAccountUI();
   renderSidebarPlaylists();
   renderEqPanel();
   renderQueuePanel();
@@ -3403,6 +3625,7 @@ function init() {
   attachLiquidSheen(document.getElementById("mobile-tab-pill"));
   attachLiquidSheen(els.createPlaylistDialog);
   attachLiquidSheen(els.addToPlaylistDialog);
+  attachLiquidSheen(els.accountDialog);
   attach3DTilt(els.cinemaTurntableStage, els.cinemaVinylAssembly, 8);
   bindGlobalEvents();
   const initialPromise = renderCurrentRoute();

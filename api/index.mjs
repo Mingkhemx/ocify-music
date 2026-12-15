@@ -17,6 +17,68 @@ const ALLOWED_AUDIO_SUFFIXES = [
 const USER_AGENT = "OcifyMusic/0.1 (+https://vercel.app)";
 const YT_WEB_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const YT_VR_UA =
+  "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
+const YT_STREAM_CACHE = new Map();
+const YT_STREAM_TTL_MS = 10 * 60 * 1000;
+const YT_CHUNK_BYTES = 1572864; // 1.5 MB per HTTP 206 range chunk (well under Vercel 4.5 MB limit)
+
+async function resolveYoutubeDirectAudio(videoId) {
+  if (!isValidVideoId(videoId)) return null;
+  const cached = YT_STREAM_CACHE.get(videoId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 4200);
+  try {
+    const resp = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent": YT_VR_UA,
+      },
+      body: JSON.stringify({
+        videoId,
+        context: {
+          client: {
+            clientName: "ANDROID_VR",
+            clientVersion: "1.60.19",
+            deviceMake: "Oculus",
+            deviceModel: "Quest 3",
+            osName: "Android",
+            osVersion: "12L",
+            hl: "en",
+            gl: "US",
+          },
+        },
+      }),
+    });
+    if (!resp.ok) return null;
+    const data = await resp.json();
+    if (data?.playabilityStatus?.status !== "OK") return null;
+    const formats = (data?.streamingData?.adaptiveFormats || []).filter(
+      (f) => f && typeof f.url === "string" && (f.mimeType || "").startsWith("audio/mp4")
+    );
+    if (formats.length === 0) return null;
+    formats.sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
+    const best = formats[0];
+    const result = {
+      url: best.url,
+      mimeType: (best.mimeType || "audio/mp4").split(";")[0],
+      contentLength: Number(best.contentLength) || 0,
+      durationSec: Number(data?.videoDetails?.lengthSeconds) || 0,
+      title: data?.videoDetails?.title || "",
+    };
+    YT_STREAM_CACHE.set(videoId, { data: result, expiresAt: Date.now() + YT_STREAM_TTL_MS });
+    return result;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const YOUTUBE_CATEGORIES = [
   { slug: "dj-viral", label: "DJ Viral TikTok", query: "DJ Viral TikTok Indonesia Terbaru 2026 Full Bass" },
@@ -1212,6 +1274,22 @@ export default async function handler(req, res) {
         if (!isValidVideoId(explicitVid)) {
           return sendJson(res, 400, { error: "ID video YouTube tidak valid" });
         }
+        const direct = await resolveYoutubeDirectAudio(explicitVid);
+        if (direct) {
+          return sendJson(
+            res,
+            200,
+            {
+              resolved: true,
+              mode: "direct",
+              audio_url: `/api/stream/yt/${encodeURIComponent(explicitVid)}`,
+              duration_sec: direct.durationSec || 0,
+              video_id: explicitVid,
+              matched_title: title || direct.title || explicitVid,
+            },
+            "public, s-maxage=300"
+          );
+        }
         return sendJson(
           res,
           200,
@@ -1223,7 +1301,7 @@ export default async function handler(req, res) {
             video_id: explicitVid,
             matched_title: title || explicitVid,
           },
-          "public, s-maxage=3600"
+          "public, s-maxage=300"
         );
       }
 
@@ -1240,6 +1318,22 @@ export default async function handler(req, res) {
       if (ytList.length > 0) {
         const first = ytList[0];
         const vid = first.id.replace(/^yt:/, "");
+        const direct = await resolveYoutubeDirectAudio(vid);
+        if (direct) {
+          return sendJson(
+            res,
+            200,
+            {
+              resolved: true,
+              mode: "direct",
+              audio_url: `/api/stream/yt/${encodeURIComponent(vid)}`,
+              duration_sec: direct.durationSec || first.duration_sec,
+              video_id: vid,
+              matched_title: first.title,
+            },
+            "public, s-maxage=300"
+          );
+        }
         return sendJson(
           res,
           200,
@@ -1251,13 +1345,79 @@ export default async function handler(req, res) {
             video_id: vid,
             matched_title: first.title,
           },
-          "public, s-maxage=1800"
+          "public, s-maxage=300"
         );
       }
 
       return sendJson(res, 404, {
         error: "Audio penuh tidak ditemukan, beralih ke pratinjau.",
       });
+    }
+
+    if (segments[0] === "stream" && segments[1] === "yt" && segments[2]) {
+      const videoId = decodeURIComponent(segments[2]);
+      if (!isValidVideoId(videoId)) {
+        return sendJson(res, 400, { error: "ID video YouTube tidak valid" });
+      }
+      const direct = await resolveYoutubeDirectAudio(videoId);
+      if (!direct || !direct.url) {
+        return sendJson(res, 502, { error: "Stream audio langsung tidak tersedia" });
+      }
+
+      const rangeHeader = String(req.headers.range || "");
+      let start = 0;
+      let reqEnd = -1;
+      const m = /^bytes=(\d+)-(\d*)$/i.exec(rangeHeader.trim());
+      if (m) {
+        start = Math.max(0, Number(m[1]) || 0);
+        if (m[2]) reqEnd = Number(m[2]);
+      }
+      const maxEnd = start + YT_CHUNK_BYTES - 1;
+      let end = reqEnd >= start ? Math.min(reqEnd, maxEnd) : maxEnd;
+      if (direct.contentLength > 0) {
+        end = Math.min(end, direct.contentLength - 1);
+      }
+      if (direct.contentLength > 0 && start >= direct.contentLength) {
+        res.statusCode = 416;
+        setCorsHeaders(res);
+        res.setHeader("Content-Range", `bytes */${direct.contentLength}`);
+        res.end();
+        return;
+      }
+
+      const upstream = await fetch(direct.url, {
+        headers: {
+          "User-Agent": YT_VR_UA,
+          Range: `bytes=${start}-${end}`,
+        },
+      });
+      if (!upstream.ok && upstream.status !== 206) {
+        YT_STREAM_CACHE.delete(videoId);
+        return sendJson(res, 502, { error: `stream yt HTTP ${upstream.status}` });
+      }
+
+      const buf = Buffer.from(await upstream.arrayBuffer());
+      const upstreamRange = upstream.headers.get("content-range");
+      const totalSize =
+        direct.contentLength ||
+        (upstreamRange && Number(upstreamRange.split("/")[1])) ||
+        start + buf.byteLength;
+
+      res.statusCode = 206;
+      setCorsHeaders(res);
+      res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("Cache-Control", "public, max-age=300");
+      res.setHeader(
+        "Content-Type",
+        upstream.headers.get("content-type") || direct.mimeType || "audio/mp4"
+      );
+      res.setHeader(
+        "Content-Range",
+        upstreamRange || `bytes ${start}-${start + buf.byteLength - 1}/${totalSize}`
+      );
+      res.setHeader("Content-Length", String(buf.byteLength));
+      res.end(buf);
+      return;
     }
 
     if (segments[0] === "stream" && segments[1] === "audius" && segments[2]) {

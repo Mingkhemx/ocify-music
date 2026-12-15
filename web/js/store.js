@@ -12,7 +12,19 @@ const DEFAULT_STATE = {
   playlists: [],
   recent: [],
   playCounts: {},
+  user: null,
+  accounts: [],
 };
+
+function hashSecret(raw) {
+  let h = 2166136261;
+  const text = `ocify:${String(raw || "")}`;
+  for (let i = 0; i < text.length; i += 1) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0).toString(16);
+}
 
 function loadState() {
   try {
@@ -25,6 +37,11 @@ function loadState() {
       liked: Array.isArray(parsed.liked) ? parsed.liked : [],
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
       recent: Array.isArray(parsed.recent) ? parsed.recent : [],
+      accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
+      user:
+        parsed.user && typeof parsed.user === "object" && parsed.user.email
+          ? parsed.user
+          : null,
       playCounts:
         parsed.playCounts && typeof parsed.playCounts === "object" && !Array.isArray(parsed.playCounts)
           ? parsed.playCounts
@@ -157,6 +174,11 @@ class OcifyStore extends EventTarget {
 
   setTheme(theme) {
     this.state.theme = theme === "light" ? "light" : "dark";
+    try {
+      localStorage.setItem("ocify_theme", this.state.theme);
+    } catch {
+      // Ignore storage restriction.
+    }
     this.save();
   }
 
@@ -346,6 +368,99 @@ class OcifyStore extends EventTarget {
     const [moved] = pl.tracks.splice(index, 1);
     pl.tracks.splice(target, 0, moved);
     this.save();
+  }
+
+  getUser() {
+    return this.state.user;
+  }
+
+  registerAccount({ name, email, password }) {
+    const cleanName = String(name || "").trim();
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const cleanPass = String(password || "");
+    if (cleanName.length < 2) {
+      return { ok: false, error: "Nama minimal 2 karakter." };
+    }
+    if (cleanEmail.length < 3) {
+      return { ok: false, error: "Masukkan email atau username yang valid." };
+    }
+    if (cleanPass.length < 4) {
+      return { ok: false, error: "Kata sandi minimal 4 karakter." };
+    }
+    const exists = this.state.accounts.some((acc) => acc.email === cleanEmail);
+    if (exists) {
+      return { ok: false, error: "Akun ini sudah terdaftar. Silakan masuk di tab Masuk." };
+    }
+    const account = {
+      id: `usr_${Date.now().toString(36)}`,
+      name: cleanName,
+      email: cleanEmail,
+      passHash: hashSecret(cleanPass),
+      joinedAt: new Date().toISOString(),
+    };
+    this.state.accounts.push(account);
+    this.state.user = {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      joinedAt: account.joinedAt,
+    };
+    this.save();
+    return { ok: true, user: this.state.user };
+  }
+
+  loginAccount({ email, password }) {
+    const cleanEmail = String(email || "").trim().toLowerCase();
+    const cleanPass = String(password || "");
+    if (!cleanEmail || !cleanPass) {
+      return { ok: false, error: "Email/username dan kata sandi wajib diisi." };
+    }
+    const match = this.state.accounts.find((acc) => acc.email === cleanEmail);
+    if (!match) {
+      return {
+        ok: false,
+        error: "Akun belum ditemukan. Pindah ke tab Daftar untuk membuat akun baru.",
+      };
+    }
+    if (match.passHash !== hashSecret(cleanPass)) {
+      return { ok: false, error: "Kata sandi tidak cocok. Coba periksa kembali." };
+    }
+    this.state.user = {
+      id: match.id,
+      name: match.name,
+      email: match.email,
+      joinedAt: match.joinedAt,
+    };
+    this.save();
+    return { ok: true, user: this.state.user };
+  }
+
+  updateProfileName(newName) {
+    if (!this.state.user) return { ok: false, error: "Anda belum masuk." };
+    const clean = String(newName || "").trim();
+    if (clean.length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
+    this.state.user.name = clean;
+    const acc = this.state.accounts.find((a) => a.id === this.state.user.id);
+    if (acc) acc.name = clean;
+    this.save();
+    return { ok: true, user: this.state.user };
+  }
+
+  logoutAccount() {
+    this.state.user = null;
+    this.save();
+  }
+
+  getListeningStats() {
+    const totalPlays = Object.values(this.state.playCounts || {}).reduce(
+      (sum, entry) => sum + (Number(entry?.count) || 0),
+      0
+    );
+    return {
+      totalPlays,
+      likedCount: this.state.liked.length,
+      playlistCount: this.state.playlists.length,
+    };
   }
 }
 
