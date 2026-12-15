@@ -123,7 +123,6 @@
 
         <form class="topbar-search" id="topbar-search-form" role="search">
           <label for="topbar-search-input" class="sr-only">Cari lagu, artis, atau album</label>
-          <span class="topbar-search-icon" data-icon="search" aria-hidden="true"></span>
           <input
             type="search"
             id="topbar-search-input"
@@ -131,7 +130,14 @@
             placeholder="Cari lagu, DJ remix, artis, atau album..."
             autocomplete="off"
           >
-          <button type="submit" class="btn-subtle topbar-search-submit">Cari</button>
+          <button
+            type="submit"
+            class="icon-btn topbar-search-submit"
+            aria-label="Cari musik"
+            title="Cari"
+          >
+            <span data-icon="search" aria-hidden="true"></span>
+          </button>
         </form>
 
         <div class="topbar-actions">
