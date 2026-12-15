@@ -9,13 +9,24 @@ const liveStatus = document.getElementById("live-status");
 const utilityDrawer = document.getElementById("utility-drawer");
 const playerBar = document.getElementById("player-bar");
 
-const APP_VERSION = "v1.7.0";
+const APP_VERSION = "v1.7.1";
 
 const APP_CHANGELOG = [
   {
-    version: "v1.7.0",
+    version: "v1.7.1",
     date: "Desember 2026",
     tag: "Terbaru",
+    title: "Akselerasi Muat Lagu iOS & Perbaikan Antrean Chart",
+    items: [
+      "Memperbaiki bug video_id Audius yang sebelumnya membuat lagu chart tertentu menunggu 10 sampai 15 detik sebelum mulai.",
+      "Prioritas resolusi langsung audio resmi YouTube AAC-LC dengan circuit breaker cepat di server (~350ms).",
+      "Memangkas buffer awal AVPlayer dari 12 detik menjadi 2 detik dengan playImmediately agar lagu di iPhone mulai jauh lebih cepat.",
+    ],
+  },
+  {
+    version: "v1.7.0",
+    date: "Desember 2026",
+    tag: "Cloud",
     title: "Database Cloud Neon, Halaman Profil & Pencarian Cerdas",
     items: [
       "Database cloud Neon PostgreSQL untuk menyimpan akun, foto profil, lagu disukai, playlist, dan riwayat dengar lintas perangkat.",

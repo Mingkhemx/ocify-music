@@ -26,10 +26,11 @@ const YT_VR_UA =
 const YT_STREAM_CACHE = new Map();
 const YT_STREAM_TTL_MS = 10 * 60 * 1000;
 const YT_CHUNK_BYTES = 1572864; // 1.5 MB per HTTP 206 range chunk (well under Vercel 4.5 MB limit)
+let ytDatacenterBlockedUntil = 0;
 
 async function fetchInnerTubeAudio(videoId, client, userAgent) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 3800);
+  const timer = setTimeout(() => controller.abort(), 2200);
   try {
     const resp = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
       method: "POST",
@@ -45,7 +46,12 @@ async function fetchInnerTubeAudio(videoId, client, userAgent) {
     });
     if (!resp.ok) return null;
     const data = await resp.json();
-    if (data?.playabilityStatus?.status !== "OK") return null;
+    const status = data?.playabilityStatus?.status;
+    if (status === "LOGIN_REQUIRED") {
+      ytDatacenterBlockedUntil = Date.now() + 10 * 60 * 1000;
+      return null;
+    }
+    if (status !== "OK") return null;
     const formats = (data?.streamingData?.adaptiveFormats || []).filter(
       (f) => f && typeof f.url === "string" && (f.mimeType || "").startsWith("audio/mp4")
     );
@@ -67,11 +73,14 @@ async function fetchInnerTubeAudio(videoId, client, userAgent) {
   }
 }
 
-async function resolveYoutubeDirectAudio(videoId) {
+async function resolveYoutubeDirectAudio(videoId, allowSkipIfBlocked = false) {
   if (!isValidVideoId(videoId)) return null;
   const cached = YT_STREAM_CACHE.get(videoId);
   if (cached && cached.expiresAt > Date.now()) {
     return cached.data;
+  }
+  if (allowSkipIfBlocked && Date.now() < ytDatacenterBlockedUntil) {
+    return null;
   }
   const iosResult = await fetchInnerTubeAudio(
     videoId,
@@ -87,25 +96,30 @@ async function resolveYoutubeDirectAudio(videoId) {
     },
     YT_IOS_UA
   );
-  const result =
-    iosResult ||
-    (await fetchInnerTubeAudio(
-      videoId,
-      {
-        clientName: "ANDROID_VR",
-        clientVersion: "1.60.19",
-        deviceMake: "Oculus",
-        deviceModel: "Quest 3",
-        osName: "Android",
-        osVersion: "12L",
-        hl: "en",
-        gl: "US",
-      },
-      YT_VR_UA
-    ));
-  if (!result) return null;
-  YT_STREAM_CACHE.set(videoId, { data: result, expiresAt: Date.now() + YT_STREAM_TTL_MS });
-  return result;
+  if (iosResult) {
+    YT_STREAM_CACHE.set(videoId, { data: iosResult, expiresAt: Date.now() + YT_STREAM_TTL_MS });
+    return iosResult;
+  }
+  if (allowSkipIfBlocked && Date.now() < ytDatacenterBlockedUntil) {
+    return null;
+  }
+  const vrResult = await fetchInnerTubeAudio(
+    videoId,
+    {
+      clientName: "ANDROID_VR",
+      clientVersion: "1.60.19",
+      deviceMake: "Oculus",
+      deviceModel: "Quest 3",
+      osName: "Android",
+      osVersion: "12L",
+      hl: "en",
+      gl: "US",
+    },
+    YT_VR_UA
+  );
+  if (!vrResult) return null;
+  YT_STREAM_CACHE.set(videoId, { data: vrResult, expiresAt: Date.now() + YT_STREAM_TTL_MS });
+  return vrResult;
 }
 
 const YOUTUBE_CATEGORIES = [
@@ -1511,12 +1525,13 @@ export default async function handler(req, res) {
       const explicitVid = (parsedUrl.searchParams.get("video_id") || "").trim();
       const title = (parsedUrl.searchParams.get("title") || "").trim();
       const artist = (parsedUrl.searchParams.get("artist") || "").trim();
+      const isNativeReq = parsedUrl.searchParams.get("native") === "1";
 
       if (explicitVid) {
         if (!isValidVideoId(explicitVid)) {
           return sendJson(res, 400, { error: "ID video YouTube tidak valid" });
         }
-        const direct = await resolveYoutubeDirectAudio(explicitVid);
+        const direct = isNativeReq ? null : await resolveYoutubeDirectAudio(explicitVid, true);
         if (direct) {
           return sendJson(
             res,
@@ -1550,17 +1565,14 @@ export default async function handler(req, res) {
       if (!title) {
         return sendJson(res, 400, { error: "judul lagu wajib diisi" });
       }
-      const matched = await resolveFullViaAudius(artist, title).catch(() => null);
-      if (matched) {
-        return sendJson(res, 200, matched, "public, s-maxage=1800");
-      }
 
+      // Prioritize YouTube official audio first (~350ms + fast native iOS AAC-LC streaming).
       const ytQuery = `${artist} ${cleanTrackTitle(title)} official audio`.trim();
       const ytList = await searchYoutubeTracks(ytQuery, 3).catch(() => []);
       if (ytList.length > 0) {
         const first = ytList[0];
         const vid = first.id.replace(/^yt:/, "");
-        const direct = await resolveYoutubeDirectAudio(vid);
+        const direct = isNativeReq ? null : await resolveYoutubeDirectAudio(vid, true);
         if (direct) {
           return sendJson(
             res,
@@ -1588,6 +1600,21 @@ export default async function handler(req, res) {
             matched_title: first.title,
           },
           "public, s-maxage=300"
+        );
+      }
+
+      // Fallback to Audius only when YouTube has no match, and never return an "audius:" value in video_id.
+      const matched = await resolveFullViaAudius(artist, title).catch(() => null);
+      if (matched) {
+        return sendJson(
+          res,
+          200,
+          {
+            ...matched,
+            video_id: "",
+            source: "audius",
+          },
+          "public, s-maxage=1800"
         );
       }
 
@@ -1667,25 +1694,10 @@ export default async function handler(req, res) {
       if (!isValidAudiusId(trackId)) {
         return sendJson(res, 400, { error: "ID lagu Audius tidak valid" });
       }
-      // Redirect directly to Audius CDN (which sends ACAO: *) to avoid serverless payload limits.
-      for (const hostUrl of AUDIUS_HOSTS) {
-        const candidate = `${hostUrl}/v1/tracks/${encodeURIComponent(trackId)}/stream?app_name=${APP_NAME}`;
-        try {
-          const probe = await fetch(candidate, { method: "HEAD", redirect: "follow" });
-          if (probe.ok) {
-            res.statusCode = 302;
-            res.setHeader("Access-Control-Allow-Origin", "*");
-            res.setHeader("Cache-Control", "public, max-age=300");
-            res.setHeader("Location", probe.url || candidate);
-            res.end();
-            return;
-          }
-        } catch {
-          // Try next discovery node.
-        }
-      }
+      // Redirect immediately to Audius CDN without a slow blocking HEAD roundtrip.
       res.statusCode = 302;
       res.setHeader("Access-Control-Allow-Origin", "*");
+      res.setHeader("Cache-Control", "public, max-age=300");
       res.setHeader(
         "Location",
         `${AUDIUS_HOSTS[0]}/v1/tracks/${encodeURIComponent(trackId)}/stream?app_name=${APP_NAME}`

@@ -95,8 +95,8 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 12
-        config.timeoutIntervalForResource = 25
+        config.timeoutIntervalForRequest = 6
+        config.timeoutIntervalForResource = 12
         config.waitsForConnectivity = true
         return URLSession(configuration: config)
     }()
@@ -725,7 +725,7 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
 
         let asset = AVURLAsset(url: stream.url, options: options.isEmpty ? nil : options)
         let item = AVPlayerItem(asset: asset)
-        item.preferredForwardBufferDuration = 12
+        item.preferredForwardBufferDuration = 2.0
 
         detachItemObservers()
 
@@ -741,7 +741,7 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                     self.updateNowPlayingInfo()
                     if self.wantPlay {
                         self.configureAudioSession(active: true)
-                        self.player.play()
+                        self.player.playImmediately(atRate: 1.0)
                     } else {
                         self.isBuffering = false
                     }
@@ -857,8 +857,15 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
 
     // MARK: - On-Device Audio Resolution (Residential IP YouTube InnerTube + Ocify API)
 
+    private func isValidYoutubeVideoId(_ vid: String) -> Bool {
+        let trimmed = vid.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count >= 6 && trimmed.count <= 20 else { return false }
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+        return trimmed.unicodeScalars.allSatisfy { allowed.contains($0) }
+    }
+
     private func resolveStream(for track: OcifyTrackItem, forceRefreshYoutube: Bool, completion: @escaping (ResolvedNativeStream?) -> Void) {
-        if !track.videoId.isEmpty {
+        if isValidYoutubeVideoId(track.videoId) {
             resolveYoutubeAudioOnDevice(videoId: track.videoId, forceRefresh: forceRefreshYoutube) { [weak self] ytStream in
                 guard let self = self else { return }
                 if let ytStream = ytStream {
@@ -896,7 +903,7 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         if track.streamKind == "preview" && !track.title.isEmpty {
             resolveFullViaOcifyApi(artist: track.artist, title: track.title) { [weak self] resolvedVideoId, resolvedAudioUrl, resolvedDur in
                 guard let self = self else { return }
-                if let vid = resolvedVideoId, !vid.isEmpty {
+                if let vid = resolvedVideoId, self.isValidYoutubeVideoId(vid) {
                     DispatchQueue.main.async {
                         if let idx = self.queue.firstIndex(where: { $0.id == track.id }) {
                             self.queue[idx].videoId = vid
@@ -1118,7 +1125,8 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         var components = URLComponents(string: "\(apiBaseUrl)/api/resolve/full")
         components?.queryItems = [
             URLQueryItem(name: "artist", value: artist),
-            URLQueryItem(name: "title", value: title)
+            URLQueryItem(name: "title", value: title),
+            URLQueryItem(name: "native", value: "1")
         ]
         guard let url = components?.url else {
             completion(nil, nil, 0)
@@ -1127,7 +1135,7 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
 
         var req = URLRequest(url: url)
         req.httpMethod = "GET"
-        req.timeoutInterval = 8
+        req.timeoutInterval = 5
 
         session.dataTask(with: req) { data, response, error in
             guard
@@ -1159,14 +1167,14 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         let nextIdx = currentIndex + 1
         guard nextIdx >= 0 && nextIdx < queue.count else { return }
         let nextTrack = queue[nextIdx]
-        if !nextTrack.videoId.isEmpty {
+        if isValidYoutubeVideoId(nextTrack.videoId) {
             if getCachedYt(nextTrack.videoId) != nil {
                 return
             }
             resolveYoutubeAudioOnDevice(videoId: nextTrack.videoId, forceRefresh: false) { _ in }
         } else if nextTrack.streamKind == "preview" && !nextTrack.title.isEmpty {
             resolveFullViaOcifyApi(artist: nextTrack.artist, title: nextTrack.title) { [weak self] vid, _, dur in
-                guard let self = self, let vid = vid, !vid.isEmpty else { return }
+                guard let self = self, let vid = vid, self.isValidYoutubeVideoId(vid) else { return }
                 DispatchQueue.main.async {
                     if nextIdx < self.queue.count && self.queue[nextIdx].id == nextTrack.id {
                         self.queue[nextIdx].videoId = vid

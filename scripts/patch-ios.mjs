@@ -8,8 +8,8 @@ const iosDir = process.env.OCIFY_IOS_DIR
 const appDir = path.join(iosDir, "App", "App");
 const pbxprojPath = path.join(iosDir, "App", "App.xcodeproj", "project.pbxproj");
 
-const APP_MARKETING_VERSION = "1.7.0";
-const APP_BUILD_NUMBER = "7";
+const APP_MARKETING_VERSION = "1.7.1";
+const APP_BUILD_NUMBER = "8";
 
 if (!fs.existsSync(appDir)) {
   console.error(`iOS project directory not found at ${appDir}. Run "npx cap add ios" first.`);
