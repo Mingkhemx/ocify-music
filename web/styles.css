@@ -166,6 +166,10 @@ select {
   color: inherit;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .sr-only {
   position: absolute;
   width: 1px;
@@ -2594,6 +2598,10 @@ select {
 
 .cinema-studio-wrap .eq-band-val {
   color: var(--cinema-muted);
+}
+
+.cinema-studio-wrap .eq-sliders {
+  gap: 10px;
 }
 
 .cinema-lyrics-list .plain-lyrics {
