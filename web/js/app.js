@@ -843,26 +843,6 @@ async function renderHomeView(signal) {
       viewRoot.appendChild(sec);
     }
 
-    if (data.dj_viral && data.dj_viral.length > 0) {
-      const sec = el("section");
-      const head = el("div", "section-head");
-      const left = el("div");
-      left.append(
-        el("h2", "section-title", "DJ & Remix Viral (YouTube)"),
-        el("p", "section-note", "Koleksi DJ TikTok, Jedag Jedug Full Bass, Koplo, dan remix populer langsung dari YouTube.")
-      );
-      const more = el("a", "btn-text", "Lihat semua");
-      more.href = "#chart?region=youtube&genre=dj-viral";
-      head.append(left, more);
-
-      const grid = el("div", "release-grid");
-      data.dj_viral.slice(0, 8).forEach((track, idx) => {
-        grid.appendChild(buildReleaseCard(track, idx, data.dj_viral));
-      });
-      sec.append(head, grid);
-      viewRoot.appendChild(sec);
-    }
-
     if (data.full_trending.length > 0) {
       const sec = el("section");
       const head = el("div", "section-head");

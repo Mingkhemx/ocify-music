@@ -829,22 +829,19 @@ export default async function handler(req, res) {
     }
 
     if (subpath === "home") {
-      const [au, ytDj, id, gl, dz] = await Promise.allSettled([
+      const [au, id, gl, dz] = await Promise.allSettled([
         fetchAudiusTrending(null, 12),
-        fetchYoutubeCategory("dj-viral", 12),
         fetchItunesTop("id", 15),
         fetchItunesTop("us", 15),
         fetchDeezerCharts(12),
       ]);
       const fullTrending = au.status === "fulfilled" ? au.value : [];
-      const djViral = ytDj.status === "fulfilled" ? ytDj.value.tracks : [];
       const chartIndonesia = id.status === "fulfilled" ? id.value : [];
       const chartGlobal = gl.status === "fulfilled" ? gl.value : [];
       const albums = dz.status === "fulfilled" ? dz.value.albums : [];
 
       if (
         fullTrending.length === 0 &&
-        djViral.length === 0 &&
         chartIndonesia.length === 0 &&
         chartGlobal.length === 0
       ) {
@@ -857,9 +854,9 @@ export default async function handler(req, res) {
         res,
         200,
         {
-          featured: chartIndonesia[0] || chartGlobal[0] || djViral[0] || fullTrending[0] || null,
+          featured: chartIndonesia[0] || chartGlobal[0] || fullTrending[0] || null,
           full_trending: fullTrending,
-          dj_viral: djViral,
+          dj_viral: [],
           chart_indonesia: chartIndonesia,
           chart_global: chartGlobal,
           albums,
