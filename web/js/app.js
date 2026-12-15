@@ -702,6 +702,43 @@ function buildAlbumCard(album) {
   return link;
 }
 
+function buildFrequentCard(entry, index, list) {
+  const { track, plays } = entry;
+  const btn = el("button", "frequent-card");
+  btn.type = "button";
+  btn.setAttribute("aria-label", `Putar ${track.title} oleh ${track.artist}`);
+
+  const img = document.createElement("img");
+  img.className = "frequent-cover";
+  img.src = safeArt(track.artwork);
+  img.alt = "";
+  img.width = 56;
+  img.height = 56;
+  img.loading = "lazy";
+  attachImgFallback(img);
+
+  const meta = el("span", "frequent-meta");
+  meta.append(
+    el("span", "frequent-title", track.title),
+    el(
+      "span",
+      "frequent-sub",
+      plays > 1 ? `${track.artist} · Diputar ${plays}x` : track.artist
+    )
+  );
+
+  const chip = el("span", "frequent-play-chip");
+  chip.setAttribute("aria-hidden", "true");
+  chip.appendChild(createIcon("play", 15));
+
+  btn.append(img, meta, chip);
+  btn.addEventListener("click", () => {
+    audioEngine.playList(list, index);
+    announce(`Memutar ${track.title} oleh ${track.artist}`);
+  });
+  return btn;
+}
+
 async function renderHomeView(signal) {
   renderLoading("Memuat katalog musik dan chart terbaru...", 6);
   try {
@@ -709,29 +746,42 @@ async function renderHomeView(signal) {
     viewRoot.replaceChildren();
     triggerViewEnter();
 
-    if (data.featured) {
+    const topPlayed = store.getTopPlayed(6);
+    const hasPersonalHistory = topPlayed.length > 0;
+    const popularFallback =
+      data.chart_indonesia[0] ||
+      data.chart_global[0] ||
+      (data.dj_viral && data.dj_viral[0]) ||
+      data.featured ||
+      null;
+    const heroTrack = hasPersonalHistory ? topPlayed[0].track : popularFallback;
+    const heroPlays = hasPersonalHistory ? topPlayed[0].plays : 0;
+
+    if (heroTrack) {
       const hero = el("section", "hero-spotlight");
       const stage = buildHeroVinylStage(
-        data.featured.artwork,
-        `Sampul rilis unggulan ${data.featured.title}`,
-        data.featured.id
+        heroTrack.artwork,
+        `Sampul ${heroTrack.title}`,
+        heroTrack.id
       );
 
       const copy = el("div", "hero-copy");
-      const kickerText =
-        data.featured.stream_kind === "full"
-          ? "Pilihan Lagu Penuh Hari Ini"
-          : "Sorotan Chart Terbaru";
+      const kickerText = hasPersonalHistory
+        ? heroPlays > 1
+          ? "Paling Sering Anda Dengar"
+          : "Terakhir Anda Dengar"
+        : "Paling Sering Didengar Hari Ini";
       copy.append(
         el("p", "hero-kicker", kickerText),
-        el("h1", "hero-title", data.featured.title)
+        el("h1", "hero-title", heroTrack.title)
       );
 
       const meta = el("p", "hero-meta");
-      meta.append(
-        el("span", "", data.featured.artist),
-        el("span", "track-duration", formatDuration(data.featured.duration_sec))
-      );
+      meta.append(el("span", "", heroTrack.artist));
+      if (hasPersonalHistory && heroPlays > 1) {
+        meta.append(el("span", "muted-meta", `Diputar ${heroPlays}x`));
+      }
+      meta.append(el("span", "track-duration", formatDuration(heroTrack.duration_sec)));
       copy.appendChild(meta);
 
       const actions = el("div", "hero-actions");
@@ -739,22 +789,27 @@ async function renderHomeView(signal) {
       playBtn.type = "button";
       playBtn.prepend(createIcon("play", 16));
       playBtn.addEventListener("click", () => {
-        const list =
-          data.full_trending.length > 0 ? data.full_trending : [data.featured];
+        const list = hasPersonalHistory
+          ? topPlayed.map((item) => item.track)
+          : data.chart_indonesia.length > 0
+          ? data.chart_indonesia
+          : data.chart_global.length > 0
+          ? data.chart_global
+          : [heroTrack];
         audioEngine.playList(list, 0);
-        announce(`Memutar ${data.featured.title}`);
+        announce(`Memutar ${heroTrack.title}`);
       });
 
       const queueBtn = el("button", "btn-outline", "Tambah ke Antrean");
       queueBtn.type = "button";
       queueBtn.addEventListener("click", () => {
-        audioEngine.enqueue(data.featured);
-        announce(`${data.featured.title} ditambahkan ke antrean`);
+        audioEngine.enqueue(heroTrack);
+        announce(`${heroTrack.title} ditambahkan ke antrean`);
       });
 
       const plBtn = el("button", "btn-outline", "Simpan ke Playlist");
       plBtn.type = "button";
-      plBtn.addEventListener("click", () => openAddToPlaylistDialog(data.featured));
+      plBtn.addEventListener("click", () => openAddToPlaylistDialog(heroTrack));
 
       actions.append(playBtn, queueBtn, plBtn);
       copy.appendChild(actions);
@@ -765,6 +820,27 @@ async function renderHomeView(signal) {
       const header = el("div", "page-header");
       header.appendChild(el("h1", "page-title", "Beranda Ocify"));
       viewRoot.appendChild(header);
+    }
+
+    if (topPlayed.length >= 2) {
+      const sec = el("section");
+      const head = el("div", "section-head");
+      const left = el("div");
+      left.append(
+        el("h2", "section-title", "Sering Anda Dengar"),
+        el("p", "section-note", "Lagu yang paling sering Anda putar, siap dilanjutkan satu klik.")
+      );
+      const more = el("a", "btn-text", "Lihat riwayat");
+      more.href = "#koleksi?tab=recent";
+      head.append(left, more);
+
+      const freqGrid = el("div", "frequent-grid");
+      const freqTracks = topPlayed.map((item) => item.track);
+      topPlayed.forEach((entry, idx) => {
+        freqGrid.appendChild(buildFrequentCard(entry, idx, freqTracks));
+      });
+      sec.append(head, freqGrid);
+      viewRoot.appendChild(sec);
     }
 
     if (data.dj_viral && data.dj_viral.length > 0) {

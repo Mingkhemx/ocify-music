@@ -69,6 +69,7 @@ class AudioEngine extends EventTarget {
     this.resolveAbort = null;
     this.resolvedCache = new Map();
     this.inflightPrefetch = new Set();
+    this.recordedCurrentPlay = false;
 
     this.mode = "audio";
     this.ytPlayer = null;
@@ -227,7 +228,10 @@ class AudioEngine extends EventTarget {
             if (st === YT.PlayerState.PLAYING) {
               this.ytPlaying = true;
               this.startYtPoll();
-              if (this.currentTrack) store.recordPlay(this.currentTrack);
+              if (this.currentTrack && !this.recordedCurrentPlay) {
+                this.recordedCurrentPlay = true;
+                store.recordPlay(this.currentTrack);
+              }
               this.emit("state");
               this.emit("time");
             } else if (st === YT.PlayerState.PAUSED) {
@@ -484,6 +488,7 @@ class AudioEngine extends EventTarget {
     this.cancelResolve();
     this.stopYoutubeEmbed();
     this.audio.pause();
+    this.recordedCurrentPlay = false;
 
     const ytId = extractYoutubeId(track);
     const needsResolve =
@@ -583,7 +588,10 @@ class AudioEngine extends EventTarget {
     this.audio
       .play()
       .then(() => {
-        store.recordPlay(this.currentTrack);
+        if (!this.recordedCurrentPlay) {
+          this.recordedCurrentPlay = true;
+          store.recordPlay(this.currentTrack);
+        }
         this.emit("state");
       })
       .catch(() => {

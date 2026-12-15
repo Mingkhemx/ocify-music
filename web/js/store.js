@@ -11,6 +11,7 @@ const DEFAULT_STATE = {
   liked: [],
   playlists: [],
   recent: [],
+  playCounts: {},
 };
 
 function loadState() {
@@ -24,6 +25,10 @@ function loadState() {
       liked: Array.isArray(parsed.liked) ? parsed.liked : [],
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
       recent: Array.isArray(parsed.recent) ? parsed.recent : [],
+      playCounts:
+        parsed.playCounts && typeof parsed.playCounts === "object" && !Array.isArray(parsed.playCounts)
+          ? parsed.playCounts
+          : {},
       eqGains:
         Array.isArray(parsed.eqGains) && parsed.eqGains.length === 5
           ? parsed.eqGains
@@ -103,7 +108,20 @@ class OcifyStore extends EventTarget {
       track,
       ...this.state.recent.filter((item) => item.id !== track.id),
     ].slice(0, 40);
+    const prev = Number(this.state.playCounts[track.id]) || 0;
+    this.state.playCounts[track.id] = prev + 1;
     this.save();
+  }
+
+  getTopPlayed(limit = 6) {
+    return this.state.recent
+      .map((track, recencyIdx) => ({
+        track,
+        plays: Number(this.state.playCounts[track.id]) || 1,
+        recencyIdx,
+      }))
+      .sort((a, b) => b.plays - a.plays || a.recencyIdx - b.recencyIdx)
+      .slice(0, limit);
   }
 
   createPlaylist(name) {

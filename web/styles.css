@@ -890,6 +890,87 @@ select {
   padding: 0 14px;
 }
 
+.frequent-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.frequent-card {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px 6px 6px;
+  min-height: 68px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+}
+
+.frequent-card:hover {
+  background: var(--surface-elevated);
+  border-color: var(--border-ctrl);
+  transform: translateY(-1px);
+}
+
+.frequent-cover {
+  width: 56px;
+  height: 56px;
+  border-radius: 6px;
+  object-fit: cover;
+  background-color: var(--surface-elevated);
+  background-image: var(--vinyl-fallback-svg);
+  background-size: cover;
+}
+
+.frequent-meta {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.frequent-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frequent-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.frequent-play-chip {
+  width: 34px;
+  height: 34px;
+  border-radius: var(--radius-round);
+  background: var(--accent);
+  color: var(--accent-ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity var(--transition-fast), transform var(--transition-fast);
+}
+
+.frequent-card:hover .frequent-play-chip,
+.frequent-card:focus-visible .frequent-play-chip {
+  opacity: 1;
+  transform: scale(1);
+}
+
 /* 3D Tactile Release & Album Sleeves */
 .release-grid {
   display: grid;
@@ -2554,6 +2635,10 @@ select {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .frequent-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .album-shelf,
   .artist-shelf {
     grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -2649,7 +2734,8 @@ select {
     gap: 14px;
   }
 
-  .library-grid {
+  .library-grid,
+  .frequent-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

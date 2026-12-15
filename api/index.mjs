@@ -857,7 +857,7 @@ export default async function handler(req, res) {
         res,
         200,
         {
-          featured: fullTrending[0] || djViral[0] || chartIndonesia[0] || chartGlobal[0] || null,
+          featured: chartIndonesia[0] || chartGlobal[0] || djViral[0] || fullTrending[0] || null,
           full_trending: fullTrending,
           dj_viral: djViral,
           chart_indonesia: chartIndonesia,

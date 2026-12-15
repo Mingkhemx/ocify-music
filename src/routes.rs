@@ -131,11 +131,11 @@ async fn home_feed(State(state): State<Arc<AppState>>) -> Result<Json<HomePayloa
         )));
     }
 
-    let featured = full_trending
+    let featured = chart_indonesia
         .first()
-        .or_else(|| dj_viral.first())
-        .or_else(|| chart_indonesia.first())
         .or_else(|| chart_global.first())
+        .or_else(|| dj_viral.first())
+        .or_else(|| full_trending.first())
         .cloned();
 
     let payload = HomePayload {
