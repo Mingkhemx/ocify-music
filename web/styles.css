@@ -2128,35 +2128,6 @@ select {
   z-index: 5;
 }
 
-.speed-pill-btn {
-  min-width: 44px;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 1px solid var(--glass-border);
-  border-radius: var(--radius-round);
-  background: var(--glass-bg-elevated);
-  box-shadow: inset 0 1px 0 var(--glass-rim-top);
-  color: var(--glass-text);
-  font-size: 0.75rem;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-ios);
-}
-
-.speed-pill-btn:hover {
-  background: var(--glass-bg-hover);
-  transform: scale(1.04);
-}
-
-.speed-pill-btn:active {
-  transform: scale(0.95);
-}
-
-.speed-pill-btn[data-active="true"] {
-  border-color: var(--glass-accent-text);
-  color: var(--glass-accent-text);
-}
-
 .time-code {
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
@@ -2579,20 +2550,6 @@ select {
   color: var(--cinema-muted);
 }
 
-.cinema-badges {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-.cinema-badges .speed-pill-btn {
-  min-height: 44px;
-  min-width: 44px;
-  padding: 0 10px;
-  color: var(--cinema-text);
-}
-
 .cinema-meta-actions {
   display: flex;
   align-items: center;
@@ -2921,7 +2878,6 @@ select {
   }
 
   .player-like-btn,
-  .player-bar .speed-pill-btn,
   .volume-group {
     display: none;
   }

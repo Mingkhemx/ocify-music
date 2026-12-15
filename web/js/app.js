@@ -47,7 +47,6 @@ const els = {
   btnOpenLyrics: document.getElementById("btn-open-lyrics"),
   btnOpenQueue: document.getElementById("btn-open-queue"),
   btnOpenEq: document.getElementById("btn-open-eq"),
-  btnSpeed: document.getElementById("btn-speed"),
   btnMute: document.getElementById("btn-mute"),
   volumeSlider: document.getElementById("volume-slider"),
   openCinemaBtn: document.getElementById("open-cinema-btn"),
@@ -72,7 +71,6 @@ const els = {
   cinemaArt: document.getElementById("cinema-artwork"),
   cinemaTitle: document.getElementById("cinema-title"),
   cinemaArtist: document.getElementById("cinema-artist"),
-  cinemaSpeedBtn: document.getElementById("cinema-speed-btn"),
   cinemaLikeBtn: document.getElementById("cinema-like-btn"),
   cinemaAddPlBtn: document.getElementById("cinema-add-pl-btn"),
   cinemaWaveformWrap: document.getElementById("cinema-waveform-wrap"),
@@ -1617,7 +1615,6 @@ function renderCurrentRoute() {
   }
 }
 
-const PLAYBACK_RATES = [0.75, 1, 1.25, 1.5];
 const waveformFreqScratch = new Uint8Array(64);
 
 function hashSeed(str) {
@@ -1819,26 +1816,6 @@ function wireWaveformHover(wrapEl, tooltipEl, isCinema) {
   wrapEl.addEventListener("pointercancel", clearHover);
 }
 
-function syncSpeedControls() {
-  const rate = audioEngine.playbackRate || 1;
-  const label = `${rate}x`;
-  const active = String(rate !== 1);
-  [els.btnSpeed, els.cinemaSpeedBtn].forEach((btn) => {
-    if (!btn) return;
-    btn.textContent = label;
-    btn.dataset.active = active;
-    btn.setAttribute("aria-label", `Kecepatan putar ${label}`);
-  });
-}
-
-function cyclePlaybackSpeed() {
-  const idx = PLAYBACK_RATES.indexOf(audioEngine.playbackRate);
-  const next = PLAYBACK_RATES[(idx + 1) % PLAYBACK_RATES.length];
-  audioEngine.setPlaybackRate(next);
-  syncSpeedControls();
-  announce(`Kecepatan putar diubah ke ${next}x`);
-}
-
 const isMobileCinemaLayout = () =>
   window.matchMedia("(max-width: 900px)").matches;
 
@@ -2032,7 +2009,6 @@ function syncPlayerControls() {
     assembly.classList.toggle("is-spinning", Boolean(active));
   });
 
-  syncSpeedControls();
   syncEqDspStatus();
   renderWaveforms();
 
@@ -2769,9 +2745,6 @@ function bindGlobalEvents() {
   els.eqDirectBtn.addEventListener("click", handleDirectEqSwitch);
   els.cinemaEqDirectBtn.addEventListener("click", handleDirectEqSwitch);
 
-  els.btnSpeed.addEventListener("click", cyclePlaybackSpeed);
-  els.cinemaSpeedBtn.addEventListener("click", cyclePlaybackSpeed);
-
   els.btnPlay.addEventListener("click", () => audioEngine.togglePlay());
   els.btnNext.addEventListener("click", () => audioEngine.next());
   els.btnPrev.addEventListener("click", () => audioEngine.prev());
@@ -2930,7 +2903,6 @@ function bindGlobalEvents() {
   audioEngine.addEventListener("time", () => syncTimeControls());
   audioEngine.addEventListener("queue", () => renderQueuePanel());
   audioEngine.addEventListener("volume", () => syncVolumeControls());
-  audioEngine.addEventListener("rate", () => syncSpeedControls());
   audioEngine.addEventListener("eq", () => {
     syncEqSliderValues();
     if (uiState.drawerOpen && uiState.activeDrawerTab === "eq" && !audioEngine.isPlaying) {
@@ -2957,7 +2929,6 @@ function init() {
   renderQueuePanel();
   syncPlayerControls();
   syncVolumeControls();
-  syncSpeedControls();
   loadLyricsForCurrentTrack();
   attachLiquidSheen(playerBar);
   attachLiquidSheen(utilityDrawer);
