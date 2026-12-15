@@ -3,6 +3,7 @@ mod error;
 mod models;
 mod providers;
 mod proxy;
+mod recommend;
 mod routes;
 
 use std::net::SocketAddr;

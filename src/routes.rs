@@ -16,12 +16,14 @@ use crate::cache::TtlCache;
 use crate::error::AppError;
 use crate::models::{
     AlbumDetail, AlbumSummary, ArtistDetail, ChartPayload, HealthPayload, HomePayload,
-    LyricsPayload, MusicSource, ResolvedTrackPayload, SearchPayload, StreamKind, Track,
+    LyricsPayload, MusicSource, RecommendationsPayload, ResolvedTrackPayload, SearchPayload,
+    StreamKind, Track,
 };
 use crate::providers::itunes::ItunesRegion;
 use crate::providers::ytdlp::{self, ResolvedStream};
 use crate::providers::{audius, deezer, itunes, lyrics, youtube};
 use crate::proxy;
+use crate::recommend::{self, RecommendationRequest};
 
 const CHART_TTL: Duration = Duration::from_secs(300);
 const SEARCH_TTL: Duration = Duration::from_secs(120);
@@ -75,6 +77,7 @@ pub fn build_router(state: Arc<AppState>) -> Router {
     let api = Router::new()
         .route("/health", get(health))
         .route("/home", get(home_feed))
+        .route("/recommendations", get(recommendations))
         .route("/charts", get(charts))
         .route("/search", get(search))
         .route("/album/{source}/{id}", get(album_detail))
@@ -102,30 +105,74 @@ async fn health() -> Json<HealthPayload> {
     })
 }
 
+#[derive(Debug, Deserialize)]
+struct RecommendationsQuery {
+    artists: Option<String>,
+    vibe: Option<String>,
+    vibe_query: Option<String>,
+    exclude: Option<String>,
+    seed: Option<usize>,
+}
+
+async fn recommendations(
+    State(state): State<Arc<AppState>>,
+    Query(params): Query<RecommendationsQuery>,
+) -> Json<RecommendationsPayload> {
+    let artists: Vec<String> = params
+        .artists
+        .as_deref()
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .take(3)
+        .map(ToOwned::to_owned)
+        .collect();
+    let vibe = params
+        .vibe
+        .as_deref()
+        .unwrap_or_default()
+        .trim()
+        .to_ascii_lowercase();
+    let vibe_query = params.vibe_query.as_deref().unwrap_or_default().trim();
+    let exclude: HashSet<String> = params
+        .exclude
+        .as_deref()
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(ToOwned::to_owned)
+        .collect();
+
+    let req = RecommendationRequest {
+        artists: &artists,
+        vibe: &vibe,
+        vibe_query,
+        exclude: &exclude,
+        seed: params.seed.unwrap_or(0),
+    };
+    Json(recommend::build_recommendations(&state.http, &req).await)
+}
+
 async fn home_feed(State(state): State<Arc<AppState>>) -> Result<Json<HomePayload>, AppError> {
     if let Some(cached) = state.home_cache.get("home").await {
         return Ok(Json(cached));
     }
 
-    let (audius_res, yt_dj_res, id_res, global_res, deezer_res) = tokio::join!(
+    let (audius_res, id_res, global_res, deezer_res) = tokio::join!(
         audius::fetch_trending(&state.http, None, 12),
-        youtube::fetch_category(&state.http, Some("dj-viral"), 12),
         itunes::fetch_top_songs(&state.http, ItunesRegion::Indonesia, 15),
         itunes::fetch_top_songs(&state.http, ItunesRegion::Global, 15),
         deezer::fetch_charts(&state.http, 12),
     );
 
     let full_trending = audius_res.unwrap_or_default();
-    let dj_viral = yt_dj_res.map(|(_, tracks)| tracks).unwrap_or_default();
     let chart_indonesia = id_res.unwrap_or_default();
     let chart_global = global_res.unwrap_or_default();
     let albums = deezer_res.map(|bundle| bundle.albums).unwrap_or_default();
 
-    if full_trending.is_empty()
-        && dj_viral.is_empty()
-        && chart_indonesia.is_empty()
-        && chart_global.is_empty()
-    {
+    if full_trending.is_empty() && chart_indonesia.is_empty() && chart_global.is_empty() {
         return Err(AppError::Upstream(String::from(
             "semua layanan musik sedang tidak dapat dijangkau",
         )));
@@ -134,14 +181,13 @@ async fn home_feed(State(state): State<Arc<AppState>>) -> Result<Json<HomePayloa
     let featured = chart_indonesia
         .first()
         .or_else(|| chart_global.first())
-        .or_else(|| dj_viral.first())
         .or_else(|| full_trending.first())
         .cloned();
 
     let payload = HomePayload {
         featured,
         full_trending,
-        dj_viral,
+        dj_viral: Vec::new(),
         chart_indonesia,
         chart_global,
         albums,

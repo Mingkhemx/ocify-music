@@ -117,6 +117,7 @@ const uiState = {
   hoverDockPct: null,
   hoverCinemaPct: null,
   waveformCache: new Map(),
+  recSeed: 0,
 };
 
 const QUICK_SEARCH_TOPICS = [
@@ -742,7 +743,19 @@ function buildFrequentCard(entry, index, list) {
 async function renderHomeView(signal) {
   renderLoading("Memuat katalog musik dan chart terbaru...", 6);
   try {
-    const data = await api.getHome(signal);
+    const profile = store.getTasteProfile();
+    const [homeRes, recRes] = await Promise.allSettled([
+      api.getHome(signal),
+      api.getRecommendations(profile, uiState.recSeed, signal),
+    ]);
+    if (homeRes.status !== "fulfilled") {
+      throw homeRes.reason;
+    }
+    const data = homeRes.value;
+    const recTracks =
+      recRes.status === "fulfilled" && Array.isArray(recRes.value?.tracks)
+        ? recRes.value.tracks
+        : [];
     viewRoot.replaceChildren();
     triggerViewEnter();
 
@@ -840,6 +853,50 @@ async function renderHomeView(signal) {
         freqGrid.appendChild(buildFrequentCard(entry, idx, freqTracks));
       });
       sec.append(head, freqGrid);
+      viewRoot.appendChild(sec);
+    }
+
+    if (recTracks.length > 0) {
+      const sec = el("section");
+      const head = el("div", "section-head");
+      const left = el("div");
+      const noteEl = el("p", "section-note", profile.summaryReason);
+      left.append(el("h2", "section-title", "Rekomendasi untuk Anda"), noteEl);
+
+      const refreshBtn = el("button", "btn-text", "Segarkan");
+      refreshBtn.type = "button";
+      head.append(left, refreshBtn);
+
+      const grid = el("div", "release-grid");
+      const populateRecs = (tracks) => {
+        grid.replaceChildren();
+        tracks.slice(0, 8).forEach((track, idx) => {
+          grid.appendChild(buildReleaseCard(track, idx, tracks));
+        });
+      };
+      populateRecs(recTracks);
+
+      refreshBtn.addEventListener("click", async () => {
+        refreshBtn.disabled = true;
+        refreshBtn.textContent = "Memuat...";
+        uiState.recSeed += 1;
+        const freshProfile = store.getTasteProfile();
+        noteEl.textContent = freshProfile.summaryReason;
+        try {
+          const fresh = await api.getRecommendations(freshProfile, uiState.recSeed);
+          if (fresh && Array.isArray(fresh.tracks) && fresh.tracks.length > 0) {
+            populateRecs(fresh.tracks);
+            announce("Rekomendasi musik diperbarui sesuai kebiasaan dengar Anda");
+          }
+        } catch {
+          announce("Gagal menyegarkan rekomendasi saat ini");
+        } finally {
+          refreshBtn.disabled = false;
+          refreshBtn.textContent = "Segarkan";
+        }
+      });
+
+      sec.append(head, grid);
       viewRoot.appendChild(sec);
     }
 

@@ -128,7 +128,7 @@ async function searchYoutubeTracks(query, limit = 20) {
         artist_id: null,
         album: "YouTube Music",
         album_id: null,
-        artwork: `https://i.ytimg.com/vi/${v.videoId}/hqdefault.jpg`,
+        artwork: `https://i.ytimg.com/vi/${v.videoId}/mqdefault.jpg`,
         audio_url: `/api/stream/yt/${encodeURIComponent(v.videoId)}`,
         duration_sec: durationSec,
         stream_kind: "full",
@@ -794,6 +794,134 @@ async function resolveFullViaAudius(artist, title) {
   return null;
 }
 
+function curateRecommendationPool(candidates, excludeSet, seed) {
+  const seen = new Set();
+  const artistCounts = new Map();
+  const fresh = [];
+  const fallback = [];
+
+  for (const track of candidates) {
+    if (!track || !track.id || !track.title) continue;
+    const dedupeKey = `${track.title.trim().toLowerCase()}::${(track.artist || "").trim().toLowerCase()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    if (excludeSet.has(track.id)) {
+      fallback.push(track);
+      continue;
+    }
+    fresh.push(track);
+  }
+
+  fresh.sort((a, b) => Number(Boolean(b.artwork)) - Number(Boolean(a.artwork)));
+
+  const diverse = [];
+  const overflow = [];
+  for (const track of fresh) {
+    const aKey = (track.artist || "").trim().toLowerCase();
+    const count = artistCounts.get(aKey) || 0;
+    if (count < 2) {
+      artistCounts.set(aKey, count + 1);
+      diverse.push(track);
+    } else {
+      overflow.push(track);
+    }
+  }
+
+  const ordered = [...diverse, ...overflow, ...fallback];
+  if (ordered.length > 4 && seed > 0) {
+    const shift = (seed * 4) % ordered.length;
+    return [...ordered.slice(shift), ...ordered.slice(0, shift)].slice(0, 12);
+  }
+  return ordered.slice(0, 12);
+}
+
+const YOUTUBE_FIRST_VIBES = new Set(["dj", "koplo", "phonk", "acoustic"]);
+
+async function buildRecommendations({ artists, vibe, vibeQuery, excludeIds, seed }) {
+  const excludeSet = new Set(excludeIds);
+  const hasPersonal = artists.length > 0 || Boolean(vibeQuery) || Boolean(vibe);
+
+  if (!hasPersonal) {
+    const [idRes, glRes, dzRes] = await Promise.allSettled([
+      fetchItunesTop("id", 12),
+      fetchItunesTop("us", 10),
+      fetchDeezerCharts(10),
+    ]);
+    const idList = idRes.status === "fulfilled" ? idRes.value.slice(1) : [];
+    const glList = glRes.status === "fulfilled" ? glRes.value : [];
+    const dzList = dzRes.status === "fulfilled" ? dzRes.value.tracks : [];
+    const interleaved = [];
+    const maxLen = Math.max(idList.length, glList.length, dzList.length);
+    for (let i = 0; i < maxLen; i += 1) {
+      if (idList[i]) interleaved.push(idList[i]);
+      if (glList[i]) interleaved.push(glList[i]);
+      if (dzList[i]) interleaved.push(dzList[i]);
+    }
+    return {
+      personalized: false,
+      tracks: curateRecommendationPool(interleaved, excludeSet, seed),
+    };
+  }
+
+  const ytPreferred = YOUTUBE_FIRST_VIBES.has(vibe);
+  const queries = [];
+
+  if (artists[0]) {
+    if (ytPreferred) {
+      queries.push(searchYoutubeTracks(artists[0], 10));
+    } else {
+      queries.push(searchDeezer(artists[0], 10).then((r) => r.tracks));
+      queries.push(searchItunes(artists[0], 10).then((r) => r.tracks));
+    }
+  }
+
+  if (artists[1]) {
+    if (ytPreferred) {
+      queries.push(searchYoutubeTracks(artists[1], 8));
+    } else {
+      queries.push(searchDeezer(artists[1], 8).then((r) => r.tracks));
+      queries.push(searchItunes(artists[1], 8).then((r) => r.tracks));
+    }
+  }
+
+  const discoveryQuery = vibeQuery || (vibe ? `${vibe} music hits` : "");
+  if (discoveryQuery) {
+    if (ytPreferred) {
+      queries.push(searchYoutubeTracks(discoveryQuery, 12));
+      queries.push(searchAudiusTracks(discoveryQuery, 6));
+    } else {
+      queries.push(searchDeezer(discoveryQuery, 10).then((r) => r.tracks));
+      queries.push(searchItunes(discoveryQuery, 10).then((r) => r.tracks));
+      queries.push(searchAudiusTracks(discoveryQuery, 6));
+    }
+  }
+
+  const settled = await Promise.allSettled(queries);
+  const lists = settled
+    .filter((r) => r.status === "fulfilled" && Array.isArray(r.value))
+    .map((r) => r.value);
+
+  const totalCount = lists.reduce((acc, l) => acc + l.length, 0);
+  if (totalCount < 6 && artists[0]) {
+    const ytFallback = await searchYoutubeTracks(artists[0], 10).catch(() => []);
+    if (ytFallback.length > 0) lists.push(ytFallback);
+  }
+
+  const interleaved = [];
+  const maxLen = lists.reduce((m, l) => Math.max(m, l.length), 0);
+  for (let i = 0; i < maxLen; i += 1) {
+    for (const list of lists) {
+      if (list[i]) interleaved.push(list[i]);
+    }
+  }
+
+  return {
+    personalized: true,
+    tracks: curateRecommendationPool(interleaved, excludeSet, seed),
+  };
+}
+
 function sendJson(res, status, data, cacheControl = null) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json; charset=utf-8");
@@ -826,6 +954,30 @@ export default async function handler(req, res) {
         version: "0.1.0",
         runtime: "vercel-serverless",
       });
+    }
+
+    if (subpath === "recommendations") {
+      const artists = (parsedUrl.searchParams.get("artists") || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .slice(0, 3);
+      const vibe = (parsedUrl.searchParams.get("vibe") || "").trim().toLowerCase();
+      const vibeQuery = (parsedUrl.searchParams.get("vibe_query") || "").trim();
+      const excludeIds = (parsedUrl.searchParams.get("exclude") || "")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const seed = Math.max(0, Number.parseInt(parsedUrl.searchParams.get("seed") || "0", 10) || 0);
+
+      const payload = await buildRecommendations({
+        artists,
+        vibe,
+        vibeQuery,
+        excludeIds,
+        seed,
+      });
+      return sendJson(res, 200, payload, "public, s-maxage=90, stale-while-revalidate=180");
     }
 
     if (subpath === "home") {

@@ -55,4 +55,24 @@ export const api = {
     if (title) params.set("title", title);
     return fetchJson(`/api/resolve/full?${params.toString()}`, signal);
   },
+
+  getRecommendations(profile, seed = 0, signal) {
+    const params = new URLSearchParams();
+    if (profile && profile.topArtists && profile.topArtists.length > 0) {
+      params.set("artists", profile.topArtists.join(","));
+    }
+    if (profile && profile.vibe) {
+      params.set("vibe", profile.vibe);
+    }
+    if (profile && profile.vibeQuery) {
+      params.set("vibe_query", profile.vibeQuery);
+    }
+    if (profile && profile.excludeIds && profile.excludeIds.length > 0) {
+      params.set("exclude", profile.excludeIds.slice(0, 24).join(","));
+    }
+    if (seed > 0) {
+      params.set("seed", String(seed));
+    }
+    return fetchJson(`/api/recommendations?${params.toString()}`, signal);
+  },
 };

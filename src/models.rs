@@ -125,6 +125,12 @@ pub struct ResolvedTrackPayload {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecommendationsPayload {
+    pub personalized: bool,
+    pub tracks: Vec<Track>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HealthPayload {
     pub status: String,
     pub service: String,

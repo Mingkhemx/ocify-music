@@ -39,6 +39,107 @@ function loadState() {
   }
 }
 
+const VIBE_RULES = [
+  {
+    id: "dj",
+    label: "DJ & Remix",
+    query: "DJ Remix Full Bass Viral Terbaru",
+    keywords: ["dj ", "remix", "jedag", "mengkane", "full bass", "slow bass", "horeg", "breakbeat", "funkot", "fyp"],
+  },
+  {
+    id: "koplo",
+    label: "Dangdut Koplo",
+    query: "Dangdut Koplo Viral Terbaru",
+    keywords: ["koplo", "dangdut", "adella", "ambyar", "campursari", "denny caknan", "happy asmara", "yeni inka", "shinta"],
+  },
+  {
+    id: "phonk",
+    label: "Phonk & Slowed",
+    query: "Brazilian Phonk Drift Slowed Reverb",
+    keywords: ["phonk", "drift", "slowed", "reverb", "sped up", "brazilian"],
+  },
+  {
+    id: "kpop",
+    label: "K-Pop",
+    query: "K-Pop Hits Official Audio",
+    keywords: ["k-pop", "kpop", "bts", "blackpink", "newjeans", "aespa", "seventeen", "jeonghan", "stray kids", "twice", "ive", "jungkook"],
+  },
+  {
+    id: "jpop",
+    label: "J-Pop & Anime",
+    query: "J-Pop Hits Official Audio",
+    keywords: ["j-pop", "jpop", "yoasobi", "kenshi", "ado", "anime", "ryosuke", "vaundy", "fujii kaze"],
+  },
+  {
+    id: "lofi",
+    label: "Lo-Fi & Chill",
+    query: "Lo-Fi Chill Beats Study",
+    keywords: ["lo-fi", "lofi", "chill", "study", "ambient", "sleep", "relaxing", "beats"],
+  },
+  {
+    id: "acoustic",
+    label: "Akustik & Cover",
+    query: "Acoustic Cover Indonesia Santai",
+    keywords: ["acoustic", "akustik", "cover", "unplugged", "fingerstyle", "gitar"],
+  },
+  {
+    id: "indie",
+    label: "Indie Indonesia",
+    query: "Indie Pop Indonesia Terbaik",
+    keywords: ["indie", "hindia", "feast", "nadin", "pamungkas", "fourtwnty", "payung teduh", "reality club", "kunto aji", "sal priadi", "bernadya", "tulus"],
+  },
+  {
+    id: "edm",
+    label: "Electronic & EDM",
+    query: "Electronic EDM Dance Hits",
+    keywords: ["electronic", "edm", "house", "techno", "trance", "dubstep", "skrillex", "club", "festival", "dnb"],
+  },
+  {
+    id: "hiphop",
+    label: "Hip-Hop & R&B",
+    query: "Hip-Hop R&B Hits",
+    keywords: ["hip-hop", "hiphop", "rap", "r&b", "rnb", "trap", "soul"],
+  },
+  {
+    id: "rock",
+    label: "Rock & Alternative",
+    query: "Alternative Rock Hits",
+    keywords: ["rock", "metal", "punk", "alternative", "grunge"],
+  },
+  {
+    id: "jazz",
+    label: "Jazz & Lounge",
+    query: "Smooth Jazz Lounge",
+    keywords: ["jazz", "bossa", "swing", "sax"],
+  },
+  {
+    id: "pop",
+    label: "Pop Hits",
+    query: "Pop Indonesia Terbaru Hits",
+    keywords: ["pop", "ballad", "galau", "cinta", "single"],
+  },
+];
+
+const GENERIC_ARTISTS = new Set([
+  "artis",
+  "artis audius",
+  "youtube music",
+  "various artists",
+  "unknown",
+  "single",
+]);
+
+function detectTrackVibes(track) {
+  const haystack = ` ${(track.title || "").toLowerCase()} ${(track.artist || "").toLowerCase()} ${(track.genre || "").toLowerCase()} `;
+  const hits = [];
+  for (const rule of VIBE_RULES) {
+    if (rule.keywords.some((kw) => haystack.includes(kw))) {
+      hits.push(rule.id);
+    }
+  }
+  return hits;
+}
+
 class OcifyStore extends EventTarget {
   constructor() {
     super();
@@ -122,6 +223,80 @@ class OcifyStore extends EventTarget {
       }))
       .sort((a, b) => b.plays - a.plays || a.recencyIdx - b.recencyIdx)
       .slice(0, limit);
+  }
+
+  getTasteProfile() {
+    const artistScores = new Map();
+    const artistDisplay = new Map();
+    const vibeScores = new Map();
+    const excludeIds = new Set();
+    let totalSignals = 0;
+
+    const addWeight = (track, weight) => {
+      if (!track || !track.id) return;
+      totalSignals += 1;
+      excludeIds.add(track.id);
+
+      const rawArtist = (track.artist || "").trim();
+      const artistKey = rawArtist.toLowerCase();
+      if (rawArtist.length >= 2 && !GENERIC_ARTISTS.has(artistKey)) {
+        artistScores.set(artistKey, (artistScores.get(artistKey) || 0) + weight);
+        if (!artistDisplay.has(artistKey)) {
+          artistDisplay.set(artistKey, rawArtist);
+        }
+      }
+
+      for (const vibeId of detectTrackVibes(track)) {
+        vibeScores.set(vibeId, (vibeScores.get(vibeId) || 0) + weight);
+      }
+    };
+
+    this.state.recent.forEach((track, idx) => {
+      const plays = Number(this.state.playCounts[track.id]) || 1;
+      const recencyBonus = idx < 5 ? 1.5 : 0.4;
+      addWeight(track, plays * 2 + recencyBonus);
+    });
+
+    this.state.liked.forEach((track) => addWeight(track, 4));
+    this.state.playlists.forEach((pl) => {
+      (pl.tracks || []).forEach((track) => addWeight(track, 3));
+    });
+
+    const topArtists = [...artistScores.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 3)
+      .map(([key]) => artistDisplay.get(key));
+
+    const sortedVibes = [...vibeScores.entries()].sort((a, b) => b[1] - a[1]);
+    const topVibeRule = sortedVibes.length > 0
+      ? VIBE_RULES.find((r) => r.id === sortedVibes[0][0]) || null
+      : null;
+
+    let summaryReason =
+      "Pilihan populer terkurasi untuk mulai mendengarkan. Putar atau sukai beberapa lagu agar rekomendasi otomatis mengikuti selera Anda.";
+    if (totalSignals > 0) {
+      if (topArtists.length >= 2 && topVibeRule) {
+        summaryReason = `Karena Anda sering mendengar ${topArtists[0]}, ${topArtists[1]}, dan nuansa ${topVibeRule.label}.`;
+      } else if (topArtists.length >= 1 && topVibeRule) {
+        summaryReason = `Karena Anda sering mendengar ${topArtists[0]} dan nuansa ${topVibeRule.label}.`;
+      } else if (topArtists.length >= 2) {
+        summaryReason = `Dipilih dari kebiasaan dengar Anda terhadap ${topArtists[0]} dan ${topArtists[1]}.`;
+      } else if (topArtists.length === 1) {
+        summaryReason = `Dipilih khusus berdasarkan lagu ${topArtists[0]} yang Anda dengarkan.`;
+      } else if (topVibeRule) {
+        summaryReason = `Diracik sesuai nuansa ${topVibeRule.label} yang sering Anda putar.`;
+      }
+    }
+
+    return {
+      hasHistory: totalSignals > 0,
+      topArtists,
+      vibe: topVibeRule ? topVibeRule.id : "",
+      vibeLabel: topVibeRule ? topVibeRule.label : "",
+      vibeQuery: topVibeRule ? topVibeRule.query : "",
+      excludeIds: [...excludeIds].slice(0, 30),
+      summaryReason,
+    };
   }
 
   createPlaylist(name) {

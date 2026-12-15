@@ -221,7 +221,8 @@ fn parse_video_renderer(video: &Value, rank_num: usize) -> Option<Track> {
         .or_else(|| collect_runs(video.pointer("/longBylineText/runs")))
         .unwrap_or_else(|| String::from("YouTube Music"));
 
-    let artwork = format!("https://i.ytimg.com/vi/{video_id}/hqdefault.jpg");
+    // Use 16:9 mqdefault thumbnails so square cards stay edge-to-edge without black letterbox bars.
+    let artwork = format!("https://i.ytimg.com/vi/{video_id}/mqdefault.jpg");
 
     Some(Track {
         id: format!("yt:{video_id}"),
