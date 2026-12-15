@@ -649,7 +649,7 @@ select {
   border-color: var(--glass-accent-text);
 }
 
-.account-trigger-btn {
+.topbar-actions .account-trigger-btn {
   border-radius: var(--radius-round);
   background: var(--glass-bg-elevated);
   border-color: var(--glass-border);
@@ -659,7 +659,7 @@ select {
   gap: 8px;
 }
 
-.account-trigger-btn:hover:not(:disabled) {
+.topbar-actions .account-trigger-btn:hover:not(:disabled) {
   background: var(--glass-bg-hover);
   border-color: var(--glass-accent-text);
 }
@@ -3635,11 +3635,12 @@ select {
     display: none;
   }
 
-  .account-trigger-btn {
+  .topbar-actions .account-trigger-btn {
     width: 44px;
     height: 44px;
     min-width: 44px;
     padding: 0;
+    border-radius: var(--radius-round);
     justify-content: center;
   }
 
