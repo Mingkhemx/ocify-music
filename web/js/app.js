@@ -312,6 +312,7 @@ function renderSidebarPlaylists() {
 
 function setDrawerState(open, tabName) {
   uiState.drawerOpen = open;
+  if (open) setMobileNavMinimized(false);
   if (tabName) uiState.activeDrawerTab = tabName;
   utilityDrawer.hidden = !open;
   appShell.classList.toggle("drawer-open", open);
@@ -397,13 +398,37 @@ function parseRoute() {
   return { name: "home" };
 }
 
+const isMobileNavViewport = () =>
+  window.matchMedia("(max-width: 680px)").matches;
+
+function setMobileNavMinimized(minimized) {
+  const shouldMinimize =
+    Boolean(minimized) &&
+    isMobileNavViewport() &&
+    !uiState.drawerOpen &&
+    !els.cinemaDialog.open;
+  document.body.classList.toggle("mobile-nav-minimized", shouldMinimize);
+}
+
 function updateNavActiveState(routeName) {
+  document.body.classList.toggle("is-search-route", routeName === "search");
+  setMobileNavMinimized(false);
   document.querySelectorAll("[data-nav]").forEach((link) => {
     const target = link.getAttribute("data-nav");
     if (target === routeName) {
       link.setAttribute("aria-current", "page");
     } else {
       link.removeAttribute("aria-current");
+    }
+  });
+  const pillPrimary = ["home", "charts", "library"].includes(routeName)
+    ? routeName
+    : "home";
+  document.querySelectorAll("#mobile-tab-pill .mobile-nav-item").forEach((link) => {
+    if (link.getAttribute("data-nav") === pillPrimary) {
+      link.setAttribute("data-pill-primary", "true");
+    } else {
+      link.removeAttribute("data-pill-primary");
     }
   });
   renderSidebarPlaylists();
@@ -1896,6 +1921,7 @@ function openCinemaStage(tabName) {
   if (uiState.drawerOpen) {
     setDrawerState(false);
   }
+  setMobileNavMinimized(false);
   setCinemaSheetOpen(false);
   setCinemaTab(tabName || "queue");
   if (!els.cinemaDialog.open) {
@@ -2817,6 +2843,62 @@ function bindGlobalEvents() {
 
   els.openCinemaBtn.addEventListener("click", () => openCinemaStage());
   els.btnExpandCinema.addEventListener("click", () => openCinemaStage());
+  const playerMeta = playerBar.querySelector(".player-meta");
+  if (playerMeta) {
+    playerMeta.addEventListener("click", () => {
+      if (isMobileNavViewport() && audioEngine.currentTrack) {
+        openCinemaStage();
+      }
+    });
+  }
+
+  const mobileTabPill = document.getElementById("mobile-tab-pill");
+  if (mobileTabPill) {
+    mobileTabPill.addEventListener(
+      "click",
+      (e) => {
+        if (document.body.classList.contains("mobile-nav-minimized")) {
+          e.preventDefault();
+          setMobileNavMinimized(false);
+        }
+      },
+      true
+    );
+  }
+
+  const mobileSearchOrb = document.getElementById("mobile-search-orb");
+  if (mobileSearchOrb) {
+    mobileSearchOrb.addEventListener("click", () => {
+      setMobileNavMinimized(false);
+      requestAnimationFrame(() => {
+        if (isMobileNavViewport() && !els.topbarSearchInput.value.trim()) {
+          window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
+          els.topbarSearchInput.focus();
+        }
+      });
+    });
+  }
+
+  let lastScrollY = window.scrollY;
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (!isMobileNavViewport()) return;
+      const y = window.scrollY;
+      const delta = y - lastScrollY;
+      if (y <= 40) {
+        setMobileNavMinimized(false);
+        lastScrollY = y;
+      } else if (delta > 28 && y > 96) {
+        setMobileNavMinimized(true);
+        lastScrollY = y;
+      } else if (delta < -18) {
+        setMobileNavMinimized(false);
+        lastScrollY = y;
+      }
+    },
+    { passive: true }
+  );
   els.cinemaMobileQueueBtn.addEventListener("click", () => setCinemaSheetOpen(true, "queue"));
   els.cinemaMobileLyricsBtn.addEventListener("click", () => setCinemaSheetOpen(true, "lyrics"));
   els.cinemaMobileStudioBtn.addEventListener("click", () => setCinemaSheetOpen(true, "studio"));
@@ -2916,7 +2998,10 @@ function bindGlobalEvents() {
     if (e.detail && e.detail.message) announce(e.detail.message);
   });
 
-  window.addEventListener("resize", () => renderWaveforms());
+  window.addEventListener("resize", () => {
+    renderWaveforms();
+    if (!isMobileNavViewport()) setMobileNavMinimized(false);
+  });
   window.addEventListener("hashchange", () => renderCurrentRoute());
 }
 
@@ -2934,7 +3019,7 @@ function init() {
   attachLiquidSheen(utilityDrawer);
   attachLiquidSheen(document.getElementById("topbar"));
   attachLiquidSheen(document.getElementById("cinema-companion"));
-  attachLiquidSheen(document.getElementById("mobile-bottom-nav"));
+  attachLiquidSheen(document.getElementById("mobile-tab-pill"));
   attachLiquidSheen(els.createPlaylistDialog);
   attachLiquidSheen(els.addToPlaylistDialog);
   attach3DTilt(els.cinemaTurntableStage, els.cinemaVinylAssembly, 8);

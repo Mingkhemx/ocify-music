@@ -3035,10 +3035,36 @@ select {
 }
 
 @media (max-width: 680px) {
+  body::after {
+    content: "";
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 118px;
+    z-index: 54;
+    pointer-events: none;
+    background: linear-gradient(
+      to top,
+      var(--bg) 0%,
+      rgba(19, 17, 16, 0.45) 48%,
+      transparent 100%
+    );
+  }
+
+  [data-theme="light"] body::after {
+    background: linear-gradient(
+      to top,
+      var(--bg) 0%,
+      rgba(247, 243, 237, 0.52) 48%,
+      transparent 100%
+    );
+  }
+
   .app-shell,
   .app-shell.sidebar-collapsed {
     grid-template-columns: minmax(0, 1fr);
-    padding-bottom: calc(var(--mobile-nav-height) + 106px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(154px + env(safe-area-inset-bottom, 0px));
   }
 
   .sidebar {
@@ -3054,15 +3080,26 @@ select {
     flex-wrap: wrap;
     gap: 8px;
     top: 10px;
-    margin: 10px 12px 0;
-    padding: 8px 10px;
-    border-radius: 20px;
+    margin: 10px 14px 0;
+    padding: 5px 8px 5px 14px;
+    border-radius: var(--radius-round);
+    transition: border-radius var(--transition-spring), padding var(--transition-fast);
+  }
+
+  body.is-search-route .topbar {
+    padding: 8px 10px 10px;
+    border-radius: 24px;
   }
 
   .topbar-search {
+    display: none;
     order: 3;
     flex-basis: 100%;
     max-width: none;
+  }
+
+  body.is-search-route .topbar-search {
+    display: flex;
   }
 
   .drawer-btn-text {
@@ -3071,6 +3108,7 @@ select {
 
   .drawer-open-btn {
     padding: 0 10px;
+    min-width: 44px;
   }
 
   .hero-spotlight {
@@ -3109,15 +3147,50 @@ select {
     display: none;
   }
 
+  /* Apple Music Floating Mini-Player Accessory Pill */
   .player-bar {
-    left: 12px;
-    right: 12px;
-    bottom: calc(var(--mobile-nav-height) + 20px + env(safe-area-inset-bottom, 0px));
-    height: 66px;
-    border-radius: 22px;
+    left: 14px;
+    right: 14px;
+    bottom: calc(82px + env(safe-area-inset-bottom, 0px));
+    height: 58px;
+    border-radius: var(--radius-round);
     grid-template-columns: minmax(0, 1fr) auto;
-    padding: 0 12px;
+    padding: 0 8px 0 9px;
+    gap: 8px;
+    z-index: 66;
+    transition:
+      left 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      right 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      bottom 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .player-now {
     gap: 10px;
+  }
+
+  .player-art-btn {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+  }
+
+  .player-meta {
+    cursor: pointer;
+  }
+
+  .player-title {
+    font-size: 0.875rem;
+  }
+
+  .player-artist {
+    font-size: 0.75rem;
+  }
+
+  .player-bar .play-main-btn {
+    width: 44px;
+    height: 44px;
   }
 
   .player-like-btn,
@@ -3134,27 +3207,51 @@ select {
     flex-direction: row;
   }
 
-  .utility-drawer {
-    left: 12px;
-    right: 12px;
-    top: 12px;
-    bottom: calc(var(--mobile-nav-height) + 96px + env(safe-area-inset-bottom, 0px));
-    width: auto;
-    border-radius: 24px;
+  .transport-controls {
+    gap: 2px;
   }
 
+  .utility-drawer {
+    left: 14px;
+    right: 14px;
+    top: 12px;
+    bottom: calc(150px + env(safe-area-inset-bottom, 0px));
+    width: auto;
+    border-radius: 26px;
+    z-index: 70;
+  }
+
+  /* Apple Music iOS 26 Floating Split Menu Bar (Pill + Detached Search Orb) */
   .mobile-bottom-nav {
     position: fixed;
-    left: 12px;
-    right: 12px;
-    bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+    left: 14px;
+    right: 14px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
     z-index: 65;
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 4px;
-    min-height: var(--mobile-nav-height);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    pointer-events: none;
+  }
+
+  .mobile-tab-pill {
+    position: relative;
+    pointer-events: auto;
+    flex: 1 1 auto;
+    min-width: 0;
+    height: 60px;
     padding: 5px 6px;
     border-radius: var(--radius-round);
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: center;
+    gap: 4px;
+    transition:
+      flex 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      width 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      padding 340ms cubic-bezier(0.22, 1, 0.36, 1);
   }
 
   .mobile-nav-item {
@@ -3163,18 +3260,24 @@ select {
     align-items: center;
     justify-content: center;
     gap: 2px;
-    min-height: 50px;
+    min-height: 48px;
+    padding: 0 6px;
     border: 1px solid transparent;
     border-radius: var(--radius-round);
     text-decoration: none;
     color: var(--glass-muted);
-    font-size: 0.72rem;
+    font-size: 0.6875rem;
     font-weight: 500;
-    transition: background var(--transition-fast), color var(--transition-fast), box-shadow var(--transition-fast), transform var(--transition-ios);
+    letter-spacing: 0.01em;
+    transition:
+      background var(--transition-fast),
+      color var(--transition-fast),
+      box-shadow var(--transition-fast),
+      transform var(--transition-ios);
   }
 
   .mobile-nav-item:active {
-    transform: scale(0.94);
+    transform: scale(0.93);
   }
 
   .mobile-nav-item[aria-current="page"] {
@@ -3183,8 +3286,97 @@ select {
     color: var(--glass-accent-text);
     font-weight: 700;
     box-shadow:
-      inset 0 1px 0 var(--glass-rim-top),
-      0 4px 12px rgba(0, 0, 0, 0.14);
+      inset 0 1.5px 0 var(--glass-rim-top),
+      inset 0 -1px 0 var(--glass-rim-bottom),
+      0 4px 14px rgba(0, 0, 0, 0.16);
+  }
+
+  .mobile-search-orb {
+    pointer-events: auto;
+    flex: 0 0 60px;
+    width: 60px;
+    height: 60px;
+    border-radius: var(--radius-round);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-decoration: none;
+    color: var(--glass-text);
+    transition:
+      width 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      height 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      flex-basis 340ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform var(--transition-ios),
+      border-color var(--transition-fast),
+      color var(--transition-fast),
+      background-color var(--transition-fast);
+  }
+
+  .mobile-search-orb:active {
+    transform: scale(0.92);
+  }
+
+  .mobile-search-orb[aria-current="page"] {
+    border-color: var(--glass-accent-text);
+    color: var(--glass-accent-text);
+    background-color: var(--glass-bg-hover);
+    box-shadow:
+      inset 0 1.5px 0 var(--glass-rim-top),
+      0 10px 26px rgba(0, 0, 0, 0.28);
+  }
+
+  /* Apple Music Scroll-Down Minimized Floating Morph */
+  body.mobile-nav-minimized .mobile-tab-pill {
+    flex: 0 0 56px;
+    width: 56px;
+    height: 56px;
+    padding: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  body.mobile-nav-minimized .mobile-nav-item:not([data-pill-primary="true"]) {
+    display: none;
+  }
+
+  body.mobile-nav-minimized .mobile-nav-item[data-pill-primary="true"] {
+    width: 100%;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+    border-color: transparent;
+    background: transparent;
+    box-shadow: none;
+    color: var(--glass-accent-text);
+  }
+
+  body.mobile-nav-minimized .mobile-nav-label {
+    display: none;
+  }
+
+  body.mobile-nav-minimized .mobile-search-orb {
+    flex: 0 0 56px;
+    width: 56px;
+    height: 56px;
+  }
+
+  body.mobile-nav-minimized .player-bar {
+    left: 78px;
+    right: 78px;
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+    height: 56px;
+    padding: 0 6px 0 7px;
+  }
+
+  body.mobile-nav-minimized .player-art-btn {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+  }
+
+  body.mobile-nav-minimized #btn-next {
+    display: none;
   }
 }
 
