@@ -4,6 +4,8 @@ target/
 .cargo/config.toml
 .vercel/
 node_modules/
+landing/node_modules/
+landing/dist/
 ios/
 Payload/
 *.ipa
