@@ -1,3 +1,5 @@
+import { api } from "./api.js";
+
 const STORAGE_KEY = "ocify_state_v1";
 
 const DEFAULT_STATE = {
@@ -13,18 +15,10 @@ const DEFAULT_STATE = {
   recent: [],
   playCounts: {},
   user: null,
-  accounts: [],
+  authToken: "",
+  wrapped: null,
+  cloudSyncedAt: "",
 };
-
-function hashSecret(raw) {
-  let h = 2166136261;
-  const text = `ocify:${String(raw || "")}`;
-  for (let i = 0; i < text.length; i += 1) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return (h >>> 0).toString(16);
-}
 
 function loadState() {
   try {
@@ -37,11 +31,13 @@ function loadState() {
       liked: Array.isArray(parsed.liked) ? parsed.liked : [],
       playlists: Array.isArray(parsed.playlists) ? parsed.playlists : [],
       recent: Array.isArray(parsed.recent) ? parsed.recent : [],
-      accounts: Array.isArray(parsed.accounts) ? parsed.accounts : [],
+      authToken: typeof parsed.authToken === "string" ? parsed.authToken : "",
       user:
         parsed.user && typeof parsed.user === "object" && parsed.user.email
           ? parsed.user
           : null,
+      wrapped:
+        parsed.wrapped && typeof parsed.wrapped === "object" ? parsed.wrapped : null,
       playCounts:
         parsed.playCounts && typeof parsed.playCounts === "object" && !Array.isArray(parsed.playCounts)
           ? parsed.playCounts
@@ -161,6 +157,8 @@ class OcifyStore extends EventTarget {
   constructor() {
     super();
     this.state = loadState();
+    this.cloudSyncTimer = 0;
+    this.cloudConnected = false;
   }
 
   save() {
@@ -172,6 +170,106 @@ class OcifyStore extends EventTarget {
     this.dispatchEvent(new CustomEvent("change", { detail: this.state }));
   }
 
+  buildSyncPayload(merge = false) {
+    return {
+      merge,
+      liked: this.state.liked.slice(0, 250),
+      playlists: this.state.playlists.slice(0, 100),
+      preferences: {
+        theme: this.state.theme,
+        eqPreset: this.state.eqPreset,
+        eqGains: this.state.eqGains,
+      },
+    };
+  }
+
+  scheduleCloudSync() {
+    if (!this.state.authToken || !this.state.user) return;
+    if (this.cloudSyncTimer) clearTimeout(this.cloudSyncTimer);
+    this.cloudSyncTimer = window.setTimeout(() => {
+      this.cloudSyncTimer = 0;
+      api
+        .syncLibrary(this.state.authToken, this.buildSyncPayload(false))
+        .then(() => {
+          this.cloudConnected = true;
+          this.state.cloudSyncedAt = new Date().toISOString();
+          this.save();
+        })
+        .catch(() => {
+          // Keep local changes intact; retry on next mutation or reload.
+        });
+    }, 650);
+  }
+
+  applyCloudBundle({ user, library, wrapped }) {
+    if (user) {
+      this.state.user = user;
+      if (user.preferences && typeof user.preferences === "object") {
+        if (user.preferences.theme === "light" || user.preferences.theme === "dark") {
+          this.state.theme = user.preferences.theme;
+          try {
+            localStorage.setItem("ocify_theme", this.state.theme);
+          } catch {
+            // Ignore storage restriction.
+          }
+        }
+        if (Array.isArray(user.preferences.eqGains) && user.preferences.eqGains.length === 5) {
+          this.state.eqGains = user.preferences.eqGains;
+        }
+        if (typeof user.preferences.eqPreset === "string") {
+          this.state.eqPreset = user.preferences.eqPreset;
+        }
+      }
+    }
+    if (library && typeof library === "object") {
+      if (Array.isArray(library.liked)) this.state.liked = library.liked;
+      if (Array.isArray(library.playlists)) this.state.playlists = library.playlists;
+      if (Array.isArray(library.recent) && library.recent.length > 0) {
+        const merged = [...library.recent];
+        const seen = new Set(merged.map((t) => t.id));
+        for (const localItem of this.state.recent) {
+          if (localItem && localItem.id && !seen.has(localItem.id)) {
+            seen.add(localItem.id);
+            merged.push(localItem);
+          }
+        }
+        this.state.recent = merged.slice(0, 40);
+      }
+    }
+    if (wrapped && typeof wrapped === "object") {
+      this.state.wrapped = wrapped;
+    }
+    this.cloudConnected = true;
+    this.state.cloudSyncedAt = new Date().toISOString();
+    this.save();
+  }
+
+  async hydrateCloudSession() {
+    if (!this.state.authToken) return null;
+    try {
+      const data = await api.getMe(this.state.authToken);
+      this.applyCloudBundle(data);
+      return data;
+    } catch (err) {
+      if (err && err.status === 401) {
+        this.state.authToken = "";
+        this.state.user = null;
+        this.state.wrapped = null;
+        this.save();
+      }
+      return null;
+    }
+  }
+
+  async refreshWrapped(year) {
+    if (!this.state.authToken) return null;
+    const data = await api.getWrapped(this.state.authToken, year);
+    this.state.wrapped = data;
+    this.cloudConnected = true;
+    this.save();
+    return data;
+  }
+
   setTheme(theme) {
     this.state.theme = theme === "light" ? "light" : "dark";
     try {
@@ -180,6 +278,7 @@ class OcifyStore extends EventTarget {
       // Ignore storage restriction.
     }
     this.save();
+    this.scheduleCloudSync();
   }
 
   setSidebarCollapsed(collapsed) {
@@ -208,6 +307,7 @@ class OcifyStore extends EventTarget {
     this.state.eqPreset = preset;
     this.state.eqGains = gains.map((g) => Math.max(-12, Math.min(12, Number(g) || 0)));
     this.save();
+    this.scheduleCloudSync();
   }
 
   isLiked(trackId) {
@@ -219,14 +319,17 @@ class OcifyStore extends EventTarget {
     if (idx >= 0) {
       this.state.liked.splice(idx, 1);
       this.save();
+      this.scheduleCloudSync();
       return false;
     }
     this.state.liked.unshift(track);
     this.save();
+    this.scheduleCloudSync();
     return true;
   }
 
   recordPlay(track) {
+    if (!track || !track.id) return;
     this.state.recent = [
       track,
       ...this.state.recent.filter((item) => item.id !== track.id),
@@ -234,6 +337,26 @@ class OcifyStore extends EventTarget {
     const prev = Number(this.state.playCounts[track.id]) || 0;
     this.state.playCounts[track.id] = prev + 1;
     this.save();
+
+    if (this.state.authToken && this.state.user) {
+      const vibes = detectTrackVibes(track);
+      api
+        .recordListening(this.state.authToken, {
+          track_id: track.id,
+          title: track.title || "Tanpa Judul",
+          artist: track.artist || "Ocify Music",
+          album: track.album || "Ocify Music",
+          artwork: track.artwork || "",
+          genre: track.genre || vibes[0] || "",
+          source: track.source || "",
+          duration_sec: Math.round(Number(track.duration_sec) || 0),
+          listened_sec: Math.round(Number(track.duration_sec) || 90),
+          local_hour: new Date().getHours(),
+        })
+        .catch(() => {
+          // Non-blocking telemetry for Ocify Wrapped.
+        });
+    }
   }
 
   getTopPlayed(limit = 6) {
@@ -332,12 +455,14 @@ class OcifyStore extends EventTarget {
     };
     this.state.playlists.unshift(playlist);
     this.save();
+    this.scheduleCloudSync();
     return playlist;
   }
 
   deletePlaylist(playlistId) {
     this.state.playlists = this.state.playlists.filter((p) => p.id !== playlistId);
     this.save();
+    this.scheduleCloudSync();
   }
 
   getPlaylist(playlistId) {
@@ -350,6 +475,7 @@ class OcifyStore extends EventTarget {
     if (pl.tracks.some((t) => t.id === track.id)) return false;
     pl.tracks.push(track);
     this.save();
+    this.scheduleCloudSync();
     return true;
   }
 
@@ -358,6 +484,7 @@ class OcifyStore extends EventTarget {
     if (!pl) return;
     pl.tracks = pl.tracks.filter((t) => t.id !== trackId);
     this.save();
+    this.scheduleCloudSync();
   }
 
   moveTrackInPlaylist(playlistId, index, delta) {
@@ -368,96 +495,124 @@ class OcifyStore extends EventTarget {
     const [moved] = pl.tracks.splice(index, 1);
     pl.tracks.splice(target, 0, moved);
     this.save();
+    this.scheduleCloudSync();
   }
 
   getUser() {
     return this.state.user;
   }
 
-  registerAccount({ name, email, password }) {
+  getAuthToken() {
+    return this.state.authToken || "";
+  }
+
+  async registerAccount({ name, email, password }) {
     const cleanName = String(name || "").trim();
     const cleanEmail = String(email || "").trim().toLowerCase();
     const cleanPass = String(password || "");
     if (cleanName.length < 2) {
       return { ok: false, error: "Nama minimal 2 karakter." };
     }
-    if (cleanEmail.length < 3) {
-      return { ok: false, error: "Masukkan email atau username yang valid." };
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return { ok: false, error: "Masukkan alamat email yang valid (contoh: nama@email.com)." };
     }
-    if (cleanPass.length < 4) {
-      return { ok: false, error: "Kata sandi minimal 4 karakter." };
+    if (cleanPass.length < 6) {
+      return { ok: false, error: "Kata sandi minimal 6 karakter." };
     }
-    const exists = this.state.accounts.some((acc) => acc.email === cleanEmail);
-    if (exists) {
-      return { ok: false, error: "Akun ini sudah terdaftar. Silakan masuk di tab Masuk." };
+    try {
+      const data = await api.register({
+        name: cleanName,
+        email: cleanEmail,
+        password: cleanPass,
+        local_library: this.buildSyncPayload(true),
+      });
+      this.state.authToken = data.token;
+      this.applyCloudBundle(data);
+      return { ok: true, user: this.state.user };
+    } catch (err) {
+      return { ok: false, error: err.message || "Gagal mendaftar akun ke database." };
     }
-    const account = {
-      id: `usr_${Date.now().toString(36)}`,
-      name: cleanName,
-      email: cleanEmail,
-      passHash: hashSecret(cleanPass),
-      joinedAt: new Date().toISOString(),
-    };
-    this.state.accounts.push(account);
-    this.state.user = {
-      id: account.id,
-      name: account.name,
-      email: account.email,
-      joinedAt: account.joinedAt,
-    };
-    this.save();
-    return { ok: true, user: this.state.user };
   }
 
-  loginAccount({ email, password }) {
+  async loginAccount({ email, password }) {
     const cleanEmail = String(email || "").trim().toLowerCase();
     const cleanPass = String(password || "");
     if (!cleanEmail || !cleanPass) {
-      return { ok: false, error: "Email/username dan kata sandi wajib diisi." };
+      return { ok: false, error: "Email dan kata sandi wajib diisi." };
     }
-    const match = this.state.accounts.find((acc) => acc.email === cleanEmail);
-    if (!match) {
-      return {
-        ok: false,
-        error: "Akun belum ditemukan. Pindah ke tab Daftar untuk membuat akun baru.",
-      };
+    try {
+      const data = await api.login({
+        email: cleanEmail,
+        password: cleanPass,
+        local_library: this.buildSyncPayload(true),
+      });
+      this.state.authToken = data.token;
+      this.applyCloudBundle(data);
+      return { ok: true, user: this.state.user };
+    } catch (err) {
+      return { ok: false, error: err.message || "Gagal masuk ke akun Anda." };
     }
-    if (match.passHash !== hashSecret(cleanPass)) {
-      return { ok: false, error: "Kata sandi tidak cocok. Coba periksa kembali." };
-    }
-    this.state.user = {
-      id: match.id,
-      name: match.name,
-      email: match.email,
-      joinedAt: match.joinedAt,
-    };
-    this.save();
-    return { ok: true, user: this.state.user };
   }
 
-  updateProfileName(newName) {
-    if (!this.state.user) return { ok: false, error: "Anda belum masuk." };
-    const clean = String(newName || "").trim();
-    if (clean.length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
-    this.state.user.name = clean;
-    const acc = this.state.accounts.find((a) => a.id === this.state.user.id);
-    if (acc) acc.name = clean;
-    this.save();
-    return { ok: true, user: this.state.user };
+  async updateProfile({ name, bio, avatar }) {
+    if (!this.state.user || !this.state.authToken) {
+      return { ok: false, error: "Anda belum masuk ke akun cloud." };
+    }
+    const payload = {};
+    if (name !== undefined) {
+      const clean = String(name || "").trim();
+      if (clean.length < 2) return { ok: false, error: "Nama minimal 2 karakter." };
+      payload.name = clean;
+    }
+    if (bio !== undefined) {
+      payload.bio = String(bio || "").trim().slice(0, 180);
+    }
+    if (avatar !== undefined) {
+      payload.avatar = avatar;
+    }
+    try {
+      const data = await api.updateProfile(this.state.authToken, payload);
+      if (data.user) {
+        this.state.user = data.user;
+        this.state.cloudSyncedAt = new Date().toISOString();
+        this.save();
+      }
+      return { ok: true, user: this.state.user };
+    } catch (err) {
+      return { ok: false, error: err.message || "Gagal memperbarui profil." };
+    }
   }
 
-  logoutAccount() {
+  async logoutAccount() {
+    const token = this.state.authToken;
     this.state.user = null;
+    this.state.authToken = "";
+    this.state.wrapped = null;
+    this.cloudConnected = false;
     this.save();
+    if (token) {
+      api.logout(token).catch(() => {});
+    }
   }
 
   getListeningStats() {
+    if (this.state.wrapped && typeof this.state.wrapped.total_plays === "number") {
+      return {
+        totalPlays: this.state.wrapped.total_plays,
+        totalMinutes: this.state.wrapped.total_minutes || 0,
+        uniqueArtists: this.state.wrapped.unique_artists || 0,
+        likedCount: this.state.liked.length,
+        playlistCount: this.state.playlists.length,
+      };
+    }
     const totalPlays = Object.values(this.state.playCounts || {}).reduce(
-      (sum, entry) => sum + (Number(entry?.count) || 0),
+      (sum, entry) => sum + (typeof entry === "number" ? entry : Number(entry?.count) || 0),
       0
     );
     return {
       totalPlays,
+      totalMinutes: Math.round(totalPlays * 3.2),
+      uniqueArtists: new Set(this.state.recent.map((t) => (t.artist || "").toLowerCase()).filter(Boolean)).size,
       likedCount: this.state.liked.length,
       playlistCount: this.state.playlists.length,
     };

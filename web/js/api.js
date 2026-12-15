@@ -31,8 +31,20 @@ function resolveUrl(url) {
   return url.startsWith("/") ? `${base}${url}` : `${base}/${url}`;
 }
 
-async function fetchJson(url, signal) {
-  const resp = await fetch(resolveUrl(url), { signal });
+async function requestJson(url, { method = "GET", body = null, token = "", signal } = {}) {
+  const headers = {};
+  if (body !== null) {
+    headers["Content-Type"] = "application/json";
+  }
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  const resp = await fetch(resolveUrl(url), {
+    method,
+    headers,
+    body: body !== null ? JSON.stringify(body) : undefined,
+    signal,
+  });
   if (!resp.ok) {
     let message = `Gagal memuat data (HTTP ${resp.status})`;
     try {
@@ -43,14 +55,24 @@ async function fetchJson(url, signal) {
     } catch {
       // Fall back to HTTP status message.
     }
-    throw new Error(message);
+    const err = new Error(message);
+    err.status = resp.status;
+    throw err;
   }
   return resp.json();
+}
+
+function fetchJson(url, signal) {
+  return requestJson(url, { signal });
 }
 
 export const api = {
   getApiBase,
   resolveUrl,
+
+  getHealth(signal) {
+    return fetchJson("/api/health", signal);
+  },
 
   getHome(signal) {
     return fetchJson("/api/home", signal);
@@ -110,5 +132,38 @@ export const api = {
       params.set("seed", String(seed));
     }
     return fetchJson(`/api/recommendations?${params.toString()}`, signal);
+  },
+
+  register(payload) {
+    return requestJson("/api/auth/register", { method: "POST", body: payload });
+  },
+
+  login(payload) {
+    return requestJson("/api/auth/login", { method: "POST", body: payload });
+  },
+
+  logout(token) {
+    return requestJson("/api/auth/logout", { method: "POST", token });
+  },
+
+  getMe(token, signal) {
+    return requestJson("/api/auth/me", { method: "GET", token, signal });
+  },
+
+  updateProfile(token, payload) {
+    return requestJson("/api/profile", { method: "PATCH", body: payload, token });
+  },
+
+  syncLibrary(token, payload) {
+    return requestJson("/api/library/sync", { method: "POST", body: payload, token });
+  },
+
+  recordListening(token, payload) {
+    return requestJson("/api/listening", { method: "POST", body: payload, token });
+  },
+
+  getWrapped(token, year, signal) {
+    const q = year ? `?year=${encodeURIComponent(year)}` : "";
+    return requestJson(`/api/wrapped${q}`, { method: "GET", token, signal });
   },
 };

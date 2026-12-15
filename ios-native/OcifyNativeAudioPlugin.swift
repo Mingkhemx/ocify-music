@@ -243,10 +243,12 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             if self.isBuffering && cur > 0.05 && self.player.timeControlStatus == .playing {
                 self.isBuffering = false
                 self.isPlayingNow = true
+                self.updateNowPlayingInfo()
                 self.emitState()
             }
-            self.emitTime(currentTime: cur, duration: dur)
-            self.syncNowPlayingElapsedTime(currentTime: cur, duration: dur)
+            if UIApplication.shared.applicationState != .background {
+                self.emitTime(currentTime: cur, duration: dur)
+            }
         }
     }
 
@@ -270,6 +272,13 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         notificationObservers.append(
             nc.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: nil, queue: .main) { [weak self] _ in
                 self?.configureAudioSession(active: true)
+            }
+        )
+        notificationObservers.append(
+            nc.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
+                guard let self = self else { return }
+                self.emitState()
+                self.emitTime(currentTime: self.currentPlaybackTime(), duration: self.currentPlaybackDuration())
             }
         )
     }

@@ -8,3 +8,6 @@ ios/
 Payload/
 *.ipa
 *.log
+.env
+.env.local
+.env*.local

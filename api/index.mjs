@@ -1,3 +1,5 @@
+import { handleCloudRoute, isDatabaseConfigured } from "./db.mjs";
+
 const AUDIUS_HOSTS = [
   "https://discoveryprovider.audius.co",
   "https://discoveryprovider2.audius.co",
@@ -617,27 +619,49 @@ async function fetchDeezerCharts(limit) {
   return { tracks, albums };
 }
 
+async function searchDeezerArtists(query, limit = 8) {
+  const trimmed = (query || "").trim();
+  if (!trimmed) return [];
+  const url = new URL("https://api.deezer.com/search/artist");
+  url.searchParams.set("q", trimmed);
+  url.searchParams.set("limit", String(limit));
+  const data = await fetchJson(url.toString(), 8000);
+  return (Array.isArray(data?.data) ? data.data : [])
+    .filter((a) => a && a.id && a.name)
+    .map((a) => ({
+      id: String(a.id),
+      name: a.name,
+      image: bestDeezerImg(a.picture_big, a.picture_medium),
+      fans: Number(a.nb_fan) || 0,
+      source: "deezer",
+    }));
+}
+
 async function searchDeezer(query, limit) {
   const trimmed = (query || "").trim();
   if (!trimmed) return { tracks: [], albums: [], artists: [] };
   const url = new URL("https://api.deezer.com/search");
   url.searchParams.set("q", trimmed);
   url.searchParams.set("limit", String(limit));
-  const data = await fetchJson(url.toString(), 10000);
+  const [data, directArtists] = await Promise.all([
+    fetchJson(url.toString(), 10000),
+    searchDeezerArtists(trimmed, 8).catch(() => []),
+  ]);
 
   const tracks = [];
   const albums = [];
-  const artists = [];
+  const artists = [...directArtists];
   const seenAlbums = new Set();
-  const seenArtists = new Set();
+  const seenArtists = new Set(artists.map((a) => String(a.id)));
 
   for (const item of Array.isArray(data?.data) ? data.data : []) {
-    if (item.artist?.id && !seenArtists.has(item.artist.id) && artists.length < 8) {
-      seenArtists.add(item.artist.id);
+    if (item.artist?.id && !seenArtists.has(String(item.artist.id)) && artists.length < 10) {
+      seenArtists.add(String(item.artist.id));
       artists.push({
         id: String(item.artist.id),
         name: item.artist.name || "Artis",
         image: bestDeezerImg(item.artist.picture_big, item.artist.picture_medium),
+        fans: 0,
         source: "deezer",
       });
     }
@@ -1010,10 +1034,185 @@ async function buildRecommendations({ artists, vibe, vibeQuery, excludeIds, seed
   };
 }
 
+const TRACK_INTENT_KEYWORDS =
+  /\b(dj|remix|rmx|koplo|jedag|jedug|full\s*bass|slow\s*bass|slowed|reverb|sped\s*up|cover|acoustic|akustik|lirik|lyrics|karaoke|instrumental|ost|soundtrack|mashup|tiktok|viral|fyp|mix|nonstop|lagu|musik|song|music|hits|terbaru|galau|santai|chill|lofi|lo-fi|phonk|club|house)\b/i;
+
+function normSearchStr(raw) {
+  return String(raw || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function cleanTitleForSearch(raw) {
+  return normSearchStr(
+    String(raw || "")
+      .replace(/[\[(][^\]()]{1,48}[\])]/g, " ")
+      .replace(/\b(official|video|audio|lyric|lyrics|mv|hd|4k|remastered|feat\.?|ft\.?)\b/gi, " ")
+  );
+}
+
+function scoreArtistMatch(queryNorm, qTokens, artist) {
+  const nameNorm = normSearchStr(artist?.name);
+  if (!nameNorm || !queryNorm) return 0;
+  let score = 0;
+  if (nameNorm === queryNorm) {
+    score = 100;
+  } else if (nameNorm.startsWith(queryNorm) && queryNorm.length >= 3) {
+    score = 72 + Math.round((queryNorm.length / Math.max(queryNorm.length, nameNorm.length)) * 22);
+  } else if (queryNorm.startsWith(nameNorm) && nameNorm.length >= 4 && qTokens.length <= 2) {
+    score = 68;
+  } else {
+    const aTokens = nameNorm.split(" ").filter(Boolean);
+    const matched = qTokens.filter((t) => aTokens.includes(t)).length;
+    if (matched > 0) {
+      const ratioQ = matched / qTokens.length;
+      const ratioA = matched / aTokens.length;
+      score = Math.round((ratioQ * 0.65 + ratioA * 0.35) * 82);
+    }
+  }
+  const fansBonus = artist?.fans > 0 ? Math.min(8, Math.floor(Math.log10(artist.fans + 10) * 1.4)) : 0;
+  return score > 0 ? score + fansBonus : 0;
+}
+
+function scoreTrackTitleMatch(queryNorm, qTokens, track) {
+  const cleanTitle = cleanTitleForSearch(track?.title);
+  const fullTitle = normSearchStr(track?.title);
+  const artistNorm = normSearchStr(track?.artist);
+  if (!queryNorm) return 0;
+
+  let score = 0;
+  if (cleanTitle === queryNorm || fullTitle === queryNorm) {
+    score = 98;
+  } else if (
+    (cleanTitle.startsWith(queryNorm) || fullTitle.startsWith(queryNorm)) &&
+    queryNorm.length >= 4
+  ) {
+    score = 78;
+  } else if (fullTitle.includes(queryNorm) && queryNorm.length >= 4) {
+    score = 66;
+  } else if (qTokens.length >= 2) {
+    const combined = `${artistNorm} ${fullTitle}`;
+    const matchedAll = qTokens.filter((t) => combined.includes(t)).length;
+    const matchedTitle = qTokens.filter((t) => fullTitle.includes(t)).length;
+    if (matchedTitle > 0) {
+      score = Math.round((matchedTitle / qTokens.length) * 62 + (matchedAll / qTokens.length) * 18);
+    }
+  }
+  return score;
+}
+
+function analyzeAndRankSearch(rawQuery, rawArtists, rawTracks) {
+  const queryNorm = normSearchStr(rawQuery);
+  const qTokens = queryNorm.split(" ").filter(Boolean);
+  const hasDashPair = /\s[-–]\s/.test(rawQuery);
+  const hasTrackKeyword = TRACK_INTENT_KEYWORDS.test(rawQuery);
+
+  const rankedArtists = (Array.isArray(rawArtists) ? rawArtists : [])
+    .map((artist) => ({
+      artist,
+      score: scoreArtistMatch(queryNorm, qTokens, artist),
+    }))
+    .sort((a, b) => b.score - a.score || (b.artist.fans || 0) - (a.artist.fans || 0));
+
+  const topArtistEntry = rankedArtists[0] || null;
+  const topArtistScore = topArtistEntry ? topArtistEntry.score : 0;
+  const isExactArtist = topArtistEntry && normSearchStr(topArtistEntry.artist.name) === queryNorm;
+
+  const tracksArr = Array.isArray(rawTracks) ? rawTracks : [];
+  let topTitleScore = 0;
+  let exactTitleCount = 0;
+  let exactTitleByOtherArtist = 0;
+  let artistDominantTracks = 0;
+  const topArtistNameNorm = topArtistEntry ? normSearchStr(topArtistEntry.artist.name) : "";
+  const topArtistFans = topArtistEntry ? Number(topArtistEntry.artist.fans) || 0 : 0;
+  const inspectCount = Math.min(tracksArr.length, 14);
+  for (let i = 0; i < inspectCount; i += 1) {
+    const t = tracksArr[i];
+    const tScore = scoreTrackTitleMatch(queryNorm, qTokens, t);
+    if (tScore > topTitleScore) topTitleScore = tScore;
+    if (tScore >= 92) exactTitleCount += 1;
+    const aNorm = normSearchStr(t.artist);
+    const isByTopArtist =
+      aNorm === queryNorm ||
+      (topArtistNameNorm && aNorm === topArtistNameNorm && topArtistScore >= 72) ||
+      (qTokens.length >= 1 && qTokens.every((tok) => aNorm.includes(tok)) && aNorm.length <= queryNorm.length + 12);
+    if (isByTopArtist) {
+      artistDominantTracks += 1;
+    } else if (tScore >= 76) {
+      exactTitleByOtherArtist += 1;
+    }
+  }
+
+  // Disambiguate hit songs that share a name with a small artist (e.g. "Komang" by Raim Laode vs small artist "Komang").
+  const songTitleDominates =
+    exactTitleByOtherArtist >= 2 &&
+    artistDominantTracks <= 1 &&
+    topArtistFans < 150000;
+
+  let artistIntentScore =
+    topArtistScore +
+    (artistDominantTracks >= 3 ? 28 : artistDominantTracks * 6) +
+    (topArtistFans >= 50000 ? 12 : topArtistFans < 3000 ? -18 : 0) -
+    (songTitleDominates ? 42 : 0);
+
+  let trackIntentScore =
+    topTitleScore +
+    (hasDashPair ? 75 : 0) +
+    (hasTrackKeyword && !isExactArtist ? 70 : 0) +
+    (qTokens.length >= 4 && !isExactArtist ? 24 : 0) +
+    (exactTitleCount > 0 && !isExactArtist ? 18 : 0) +
+    (songTitleDominates ? 55 : 0);
+
+  let intent = "track";
+  if (
+    rankedArtists.length > 0 &&
+    topArtistScore >= 72 &&
+    !hasDashPair &&
+    (!hasTrackKeyword || isExactArtist) &&
+    !songTitleDominates &&
+    artistIntentScore >= trackIntentScore
+  ) {
+    intent = "artist";
+  }
+
+  const orderedArtists = rankedArtists.map((x) => x.artist).slice(0, 8);
+  const topArtistNorm = orderedArtists[0] ? normSearchStr(orderedArtists[0].name) : "";
+
+  const orderedTracks = tracksArr
+    .map((track, idx) => {
+      const tNorm = normSearchStr(track.artist);
+      const titleScore = scoreTrackTitleMatch(queryNorm, qTokens, track);
+      const artistMatch =
+        tNorm === queryNorm || (topArtistNorm && tNorm === topArtistNorm)
+          ? 36
+          : tNorm.includes(queryNorm)
+            ? 18
+            : 0;
+      const total =
+        intent === "artist"
+          ? artistMatch * 2 + titleScore * 0.45 - idx * 0.6
+          : titleScore * 1.65 + (songTitleDominates ? 0 : artistMatch * 0.4) - idx * 0.6;
+      return { track, total };
+    })
+    .sort((a, b) => b.total - a.total)
+    .map((x) => x.track);
+
+  return {
+    intent,
+    top_artist: intent === "artist" && orderedArtists[0] ? orderedArtists[0] : null,
+    artists: orderedArtists,
+    tracks: orderedTracks,
+  };
+}
+
 function setCorsHeaders(res) {
   res.setHeader("Access-Control-Allow-Origin", "*");
-  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, PATCH, PUT, DELETE, HEAD, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range, Authorization");
 }
 
 function sendJson(res, status, data, cacheControl = null) {
@@ -1052,9 +1251,14 @@ export default async function handler(req, res) {
       return sendJson(res, 200, {
         status: "ok",
         service: "ocify-music",
-        version: "0.1.0",
+        version: "1.7.0",
         runtime: "vercel-serverless",
+        db_connected: isDatabaseConfigured(),
       });
+    }
+
+    if (await handleCloudRoute(subpath, req, res, parsedUrl, sendJson)) {
+      return;
     }
 
     if (subpath === "recommendations") {
@@ -1216,14 +1420,21 @@ export default async function handler(req, res) {
       let it = { tracks: [], albums: [] };
 
       if (scope === "youtube") {
-        ytTracks = await searchYoutubeTracks(query, 25).catch(() => []);
+        const [ytRes, dzArtRes] = await Promise.allSettled([
+          searchYoutubeTracks(query, 25),
+          searchDeezerArtists(query, 6),
+        ]);
+        if (ytRes.status === "fulfilled") ytTracks = ytRes.value;
+        if (dzArtRes.status === "fulfilled") dz.artists = dzArtRes.value;
       } else if (scope === "full") {
-        const [ytRes, auRes] = await Promise.allSettled([
+        const [ytRes, auRes, dzArtRes] = await Promise.allSettled([
           searchYoutubeTracks(query, 18),
           searchAudiusTracks(query, 16),
+          searchDeezerArtists(query, 6),
         ]);
         if (ytRes.status === "fulfilled") ytTracks = ytRes.value;
         if (auRes.status === "fulfilled") auTracks = auRes.value;
+        if (dzArtRes.status === "fulfilled") dz.artists = dzArtRes.value;
       } else if (scope === "mainstream") {
         const [dzRes, itRes] = await Promise.allSettled([
           searchDeezer(query, 18),
@@ -1244,15 +1455,20 @@ export default async function handler(req, res) {
         if (itRes.status === "fulfilled") it = itRes.value;
       }
 
+      const mergedTracks = mergeAndDedupeTracks(ytTracks, auTracks, dz.tracks, it.tracks);
+      const ranked = analyzeAndRankSearch(query, dz.artists, mergedTracks);
+
       return sendJson(
         res,
         200,
         {
           query,
           scope,
-          tracks: mergeAndDedupeTracks(ytTracks, auTracks, dz.tracks, it.tracks),
+          intent: ranked.intent,
+          top_artist: ranked.top_artist,
+          tracks: ranked.tracks,
           albums: mergeAlbums(dz.albums, it.albums),
-          artists: dz.artists,
+          artists: ranked.artists,
         },
         "public, s-maxage=120, stale-while-revalidate=300"
       );

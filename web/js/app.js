@@ -9,7 +9,54 @@ const liveStatus = document.getElementById("live-status");
 const utilityDrawer = document.getElementById("utility-drawer");
 const playerBar = document.getElementById("player-bar");
 
-const APP_VERSION = "v1.6.0";
+const APP_VERSION = "v1.7.0";
+
+const APP_CHANGELOG = [
+  {
+    version: "v1.7.0",
+    date: "Desember 2026",
+    tag: "Terbaru",
+    title: "Database Cloud Neon, Halaman Profil & Pencarian Cerdas",
+    items: [
+      "Database cloud Neon PostgreSQL untuk menyimpan akun, foto profil, lagu disukai, playlist, dan riwayat dengar lintas perangkat.",
+      "Halaman Profil khusus (bukan overlay) lengkap dengan upload foto profil, edit bio, pratinjau Ocify Wrapped, dan riwayat versi aplikasi.",
+      "Pencarian cerdas otomatis memprioritaskan Artis teratas saat Anda mencari nama penyanyi, atau Lagu lebih dulu saat mencari judul musik / DJ remix.",
+      "Penyempurnaan efisiensi baterai & sinkronisasi Lock Screen pada mesin audio native iOS AVPlayer.",
+    ],
+  },
+  {
+    version: "v1.6.0",
+    date: "Desember 2026",
+    tag: "Audio iOS",
+    title: "Mesin Audio Native Swift AVPlayer untuk iPhone",
+    items: [
+      "Pemutaran musik native di luar WKWebView menggunakan AVPlayer agar audio tetap hidup saat keluar aplikasi dan saat layar terkunci.",
+      "Kontrol Lock Screen & Dynamic Island (Play, Pause, Next, Previous, Seek, cover artwork) beserta antrean otomatis di latar belakang.",
+      "Resolusi stream AAC-LC audio/mp4 langsung dari perangkat iPhone untuk pemutaran lagu penuh yang lebih stabil.",
+    ],
+  },
+  {
+    version: "v1.5.0",
+    date: "Desember 2026",
+    tag: "Performa",
+    title: "Animasi Scroll 120Hz iOS & Auto-Update OTA",
+    items: [
+      "Optimalisasi GPU untuk scroll mulus dan geser indikator tab tanpa patah di iPhone.",
+      "Kunci skala viewport 1:1 tanpa auto-zoom saat ketuk ganda atau mengetik pencarian.",
+      "Dukungan Auto-Update OTA agar pembaruan antarmuka langsung masuk tanpa install ulang IPA.",
+    ],
+  },
+  {
+    version: "v1.4.0",
+    date: "Desember 2026",
+    tag: "Desain",
+    title: "Liquid Glass iOS 26, Splash Screen & Katalog DJ Lengkap",
+    items: [
+      "Splash screen animasi Liquid Glass, floating bar ala Apple Music mobile, dan Cinema Stage layar penuh.",
+      "Katalog musik lengkap termasuk DJ TikTok, Remix Full Bass, Dangdut Koplo, Pop Indonesia, dan Chart Global.",
+    ],
+  },
+];
 
 const els = {
   sidebarToggle: document.getElementById("sidebar-toggle-btn"),
@@ -39,17 +86,6 @@ const els = {
   authPasswordInput: document.getElementById("auth-password-input"),
   authError: document.getElementById("auth-error"),
   authSubmitBtn: document.getElementById("auth-submit-btn"),
-  profileView: document.getElementById("profile-view"),
-  profileAvatarLg: document.getElementById("profile-avatar-lg"),
-  profileDisplayName: document.getElementById("profile-display-name"),
-  profileEmailLabel: document.getElementById("profile-email-label"),
-  statPlays: document.getElementById("stat-plays"),
-  statLiked: document.getElementById("stat-liked"),
-  statPlaylists: document.getElementById("stat-playlists"),
-  profileEditForm: document.getElementById("profile-edit-form"),
-  profileRenameInput: document.getElementById("profile-rename-input"),
-  profileEditMsg: document.getElementById("profile-edit-msg"),
-  profileLogoutBtn: document.getElementById("profile-logout-btn"),
   appPlatformLabel: document.getElementById("app-platform-label"),
   appVersionPill: document.getElementById("app-version-pill"),
   closeDrawerBtn: document.getElementById("close-drawer-btn"),
@@ -419,6 +455,9 @@ function parseRoute() {
       name: "library",
       tab: params.get("tab") || uiState.libraryTab,
     };
+  }
+  if (head === "profil" || head === "profile" || head === "akun") {
+    return { name: "profile" };
   }
   if (head === "album" && segments[1] && segments[2]) {
     return {
@@ -1419,29 +1458,91 @@ async function renderSearchView(query, _scope, signal) {
       return;
     }
 
-    if (data.tracks.length > 0) {
-      const sec = el("section");
-      const head = el("div", "section-head");
-      head.appendChild(el("h1", "section-title", `Lagu (${data.tracks.length})`));
-      const playAll = el("button", "btn-outline", "Putar Hasil");
-      playAll.type = "button";
-      playAll.addEventListener("click", () => {
-        audioEngine.playList(data.tracks, 0);
-        announce(`Memutar hasil pencarian ${query}`);
-      });
-      head.appendChild(playAll);
+    const intent = data.intent === "artist" && data.artists.length > 0 ? "artist" : "track";
 
-      const table = el("div", "track-table");
-      data.tracks.forEach((track, idx) => {
-        table.appendChild(buildTrackRow(track, idx, data.tracks));
-      });
-      sec.append(head, table);
-      resultsSlot.appendChild(sec);
-    }
+    const intentNote = el(
+      "p",
+      "search-intent-note",
+      intent === "artist"
+        ? `Menampilkan Artis teratas lebih dulu untuk "${query}"`
+        : `Menampilkan Lagu teratas lebih dulu untuk "${query}"`
+    );
+    resultsSlot.appendChild(intentNote);
 
-    if (data.artists.length > 0) {
-      const sec = el("section");
-      sec.appendChild(el("h2", "section-title", "Artis"));
+    const buildArtistsSection = (isPrimary) => {
+      if (data.artists.length === 0) return null;
+      const sec = el("section", isPrimary ? "search-primary-section" : "");
+      sec.appendChild(
+        el(isPrimary ? "h1" : "h2", "section-title", isPrimary ? "Artis Teratas" : "Artis")
+      );
+
+      if (isPrimary && data.artists[0]) {
+        const topArtist = data.top_artist || data.artists[0];
+        const spotlight = el("div", "artist-spotlight-card liquid-glass-panel");
+        const artWrap = el("a", "artist-spotlight-avatar-link");
+        artWrap.href = `#artis/${encodeURIComponent(topArtist.id)}`;
+        const img = document.createElement("img");
+        img.className = "artist-spotlight-avatar";
+        img.src = safeArt(topArtist.image);
+        img.alt = `Foto artis ${topArtist.name}`;
+        img.width = 112;
+        img.height = 112;
+        attachImgFallback(img);
+        artWrap.appendChild(img);
+
+        const info = el("div", "artist-spotlight-info");
+        info.appendChild(el("span", "hero-eyebrow", "Artis Teratas"));
+        const nameLink = el("a", "artist-spotlight-name", topArtist.name);
+        nameLink.href = `#artis/${encodeURIComponent(topArtist.id)}`;
+        info.appendChild(nameLink);
+        const fansText =
+          topArtist.fans && topArtist.fans > 0
+            ? `${Number(topArtist.fans).toLocaleString("id-ID")} penggemar`
+            : "Profil artis terverifikasi";
+        info.appendChild(el("p", "muted-meta", fansText));
+
+        const actions = el("div", "artist-spotlight-actions");
+        if (data.tracks.length > 0) {
+          const playBtn = el("button", "btn-primary", "Putar Lagu Populer");
+          playBtn.type = "button";
+          playBtn.prepend(createIcon("play", 15));
+          playBtn.addEventListener("click", () => {
+            audioEngine.playList(data.tracks, 0);
+            announce(`Memutar lagu populer ${topArtist.name}`);
+          });
+          actions.appendChild(playBtn);
+        }
+        const openBtn = el("a", "btn-outline", "Lihat Profil Artis");
+        openBtn.href = `#artis/${encodeURIComponent(topArtist.id)}`;
+        actions.appendChild(openBtn);
+        info.appendChild(actions);
+
+        spotlight.append(artWrap, info);
+        sec.appendChild(spotlight);
+
+        const others = data.artists.slice(1);
+        if (others.length > 0) {
+          sec.appendChild(el("h3", "search-sub-title", "Artis Terkait"));
+          const shelf = el("div", "artist-shelf");
+          for (const artist of others) {
+            const link = el("a", "artist-card-link");
+            link.href = `#artis/${encodeURIComponent(artist.id)}`;
+            const aImg = document.createElement("img");
+            aImg.className = "artist-avatar";
+            aImg.src = safeArt(artist.image);
+            aImg.alt = `Foto artis ${artist.name}`;
+            aImg.width = 132;
+            aImg.height = 132;
+            aImg.loading = "lazy";
+            attachImgFallback(aImg);
+            link.append(aImg, el("span", "release-title", artist.name));
+            shelf.appendChild(link);
+          }
+          sec.appendChild(shelf);
+        }
+        return sec;
+      }
+
       const shelf = el("div", "artist-shelf");
       for (const artist of data.artists) {
         const link = el("a", "artist-card-link");
@@ -1458,8 +1559,42 @@ async function renderSearchView(query, _scope, signal) {
         shelf.appendChild(link);
       }
       sec.appendChild(shelf);
-      resultsSlot.appendChild(sec);
-    }
+      return sec;
+    };
+
+    const buildTracksSection = (isPrimary) => {
+      if (data.tracks.length === 0) return null;
+      const sec = el("section");
+      const head = el("div", "section-head");
+      const titleText =
+        !isPrimary && data.top_artist
+          ? `Lagu dari ${data.top_artist.name} & Terkait (${data.tracks.length})`
+          : `Lagu (${data.tracks.length})`;
+      head.appendChild(el(isPrimary ? "h1" : "h2", "section-title", titleText));
+      const playAll = el("button", "btn-outline", "Putar Hasil");
+      playAll.type = "button";
+      playAll.addEventListener("click", () => {
+        audioEngine.playList(data.tracks, 0);
+        announce(`Memutar hasil pencarian ${query}`);
+      });
+      head.appendChild(playAll);
+
+      const table = el("div", "track-table");
+      data.tracks.forEach((track, idx) => {
+        table.appendChild(buildTrackRow(track, idx, data.tracks));
+      });
+      sec.append(head, table);
+      return sec;
+    };
+
+    const orderedBlocks =
+      intent === "artist"
+        ? [buildArtistsSection(true), buildTracksSection(false)]
+        : [buildTracksSection(true), buildArtistsSection(false)];
+
+    orderedBlocks.forEach((node) => {
+      if (node) resultsSlot.appendChild(node);
+    });
 
     if (data.albums.length > 0) {
       const sec = el("section");
@@ -1811,6 +1946,500 @@ async function renderArtistView(id, signal) {
   }
 }
 
+function compressAvatarFile(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type || !file.type.startsWith("image/")) {
+      reject(new Error("Pilih file gambar (JPG, PNG, atau WebP)."));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Gagal membaca file foto."));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("Format gambar tidak dapat dibaca."));
+      img.onload = () => {
+        const size = 320;
+        const canvas = document.createElement("canvas");
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext("2d");
+        if (!ctx) {
+          reject(new Error("Kanvas tidak tersedia di browser."));
+          return;
+        }
+        const side = Math.min(img.width, img.height);
+        const sx = Math.floor((img.width - side) / 2);
+        const sy = Math.floor((img.height - side) / 2);
+        ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+        const dataUrl = canvas.toDataURL("image/jpeg", 0.84);
+        resolve(dataUrl);
+      };
+      img.src = String(reader.result || "");
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+const MONTH_SHORT_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
+
+function buildChangelogSection() {
+  const sec = el("section", "profile-card app-changelog-card liquid-glass-panel");
+  const head = el("div", "changelog-head");
+
+  const brandBlock = el("div", "changelog-brand");
+  const logo = document.createElement("img");
+  logo.src = "/logo.png";
+  logo.alt = "Logo Ocify Music";
+  logo.width = 48;
+  logo.height = 48;
+  logo.className = "changelog-logo";
+  const brandCopy = el("div");
+  brandCopy.append(
+    el("h2", "changelog-app-name", "Ocify Music"),
+    el("p", "muted-meta", `${getAppPlatformText()} · Neon PostgreSQL Cloud`)
+  );
+  brandBlock.append(logo, brandCopy);
+
+  const verCluster = el("div", "changelog-ver-cluster");
+  verCluster.append(
+    el("span", "app-version-pill app-version-pill-lg", APP_VERSION),
+    el("span", "changelog-channel-pill", "Rilis Stabil")
+  );
+  head.append(brandBlock, verCluster);
+  sec.appendChild(head);
+
+  sec.appendChild(el("h3", "profile-subhead", "Riwayat Pembaruan (Changelog)"));
+
+  const timeline = el("ol", "changelog-timeline");
+  APP_CHANGELOG.forEach((entry, idx) => {
+    const li = el("li", `changelog-entry${idx === 0 ? " is-latest" : ""}`);
+    const meta = el("div", "changelog-entry-meta");
+    meta.append(
+      el("span", "changelog-entry-ver", entry.version),
+      el("span", "changelog-entry-tag", entry.tag),
+      el("span", "changelog-entry-date", entry.date)
+    );
+    li.append(meta, el("h4", "changelog-entry-title", entry.title));
+    const ul = el("ul", "changelog-entry-list");
+    entry.items.forEach((text) => {
+      ul.appendChild(el("li", "", text));
+    });
+    li.appendChild(ul);
+    timeline.appendChild(li);
+  });
+  sec.appendChild(timeline);
+  return sec;
+}
+
+function buildWrappedCard(wrappedData, onRefresh) {
+  const sec = el("section", "profile-card wrapped-showcase-card liquid-glass-panel");
+  const head = el("div", "wrapped-head");
+  const titleWrap = el("div");
+  const eyebrow = el("span", "hero-eyebrow");
+  eyebrow.append(createIcon("sparkle", 13), document.createTextNode(` Ocify Wrapped ${wrappedData?.year || new Date().getFullYear()}`));
+  titleWrap.append(
+    eyebrow,
+    el("h2", "profile-section-title", "Ringkasan Dengar & Persiapan Wrapped")
+  );
+  const refreshBtn = el("button", "btn-outline btn-sm");
+  refreshBtn.type = "button";
+  refreshBtn.append(createIcon("refresh", 14), document.createTextNode("Segarkan"));
+  refreshBtn.addEventListener("click", () => onRefresh(refreshBtn));
+  head.append(titleWrap, refreshBtn);
+  sec.appendChild(head);
+
+  const stats = wrappedData || {
+    total_plays: store.getListeningStats().totalPlays,
+    total_minutes: store.getListeningStats().totalMinutes,
+    unique_artists: store.getListeningStats().uniqueArtists,
+    unique_tracks: store.state.recent.length,
+    active_days: 0,
+    liked_count: store.state.liked.length,
+    playlist_count: store.state.playlists.length,
+    listening_vibe: {
+      title: "Mulai Eksplorasi",
+      subtitle: "Putar beberapa lagu agar pola dengar Ocify Wrapped Anda terekam di cloud.",
+    },
+    top_artists: [],
+    top_tracks: [],
+    monthly_activity: [],
+  };
+
+  const kpiGrid = el("div", "wrapped-kpi-grid");
+  const kpis = [
+    { val: String(stats.total_plays || 0), label: "Total Diputar" },
+    { val: `${stats.total_minutes || 0} mnt`, label: "Waktu Mendengar" },
+    { val: String(stats.unique_artists || 0), label: "Artis Unik" },
+    { val: `${stats.liked_count || 0} / ${stats.playlist_count || 0}`, label: "Disukai / Playlist" },
+  ];
+  kpis.forEach((item) => {
+    const tile = el("div", "wrapped-kpi-tile");
+    tile.append(
+      el("span", "wrapped-kpi-val", item.val),
+      el("span", "wrapped-kpi-label", item.label)
+    );
+    kpiGrid.appendChild(tile);
+  });
+  sec.appendChild(kpiGrid);
+
+  if (stats.listening_vibe) {
+    const vibeBox = el("div", "wrapped-vibe-banner");
+    vibeBox.append(
+      el("span", "wrapped-vibe-kicker", "Gaya Mendengarkan Anda"),
+      el("strong", "wrapped-vibe-title", stats.listening_vibe.title),
+      el("p", "muted-meta", stats.listening_vibe.subtitle)
+    );
+    sec.appendChild(vibeBox);
+  }
+
+  const cols = el("div", "wrapped-lists-grid");
+
+  const artistsCol = el("div", "wrapped-list-col");
+  artistsCol.appendChild(el("h3", "profile-subhead", "Top Artis Anda"));
+  if (Array.isArray(stats.top_artists) && stats.top_artists.length > 0) {
+    const ol = el("ol", "wrapped-rank-list");
+    stats.top_artists.forEach((item, idx) => {
+      const li = el("li", "wrapped-rank-item");
+      const thumb = document.createElement("img");
+      thumb.src = safeArt(item.artwork);
+      thumb.alt = item.artist;
+      thumb.width = 40;
+      thumb.height = 40;
+      thumb.className = "wrapped-rank-art wrapped-rank-art-round";
+      attachImgFallback(thumb);
+      const body = el("div", "wrapped-rank-body");
+      body.append(
+        el("span", "wrapped-rank-title", item.artist),
+        el("span", "muted-meta", `${item.plays}x diputar · ${item.minutes || 1} mnt`)
+      );
+      li.append(el("span", "wrapped-rank-num", String(idx + 1)), thumb, body);
+      li.addEventListener("click", () => {
+        window.location.hash = `#cari?q=${encodeURIComponent(item.artist)}&scope=all`;
+      });
+      ol.appendChild(li);
+    });
+    artistsCol.appendChild(ol);
+  } else {
+    artistsCol.appendChild(
+      el("p", "muted-meta", "Belum ada riwayat putar cloud. Putar lagu favorit Anda untuk mengisi Top Artis.")
+    );
+  }
+
+  const tracksCol = el("div", "wrapped-list-col");
+  tracksCol.appendChild(el("h3", "profile-subhead", "Top Lagu Anda"));
+  if (Array.isArray(stats.top_tracks) && stats.top_tracks.length > 0) {
+    const ol = el("ol", "wrapped-rank-list");
+    stats.top_tracks.forEach((item, idx) => {
+      const li = el("li", "wrapped-rank-item");
+      const thumb = document.createElement("img");
+      thumb.src = safeArt(item.artwork);
+      thumb.alt = item.title;
+      thumb.width = 40;
+      thumb.height = 40;
+      thumb.className = "wrapped-rank-art";
+      attachImgFallback(thumb);
+      const body = el("div", "wrapped-rank-body");
+      body.append(
+        el("span", "wrapped-rank-title", item.title),
+        el("span", "muted-meta", `${item.artist} · ${item.plays}x diputar`)
+      );
+      li.append(el("span", "wrapped-rank-num", String(idx + 1)), thumb, body);
+      li.addEventListener("click", () => {
+        const trackObj = {
+          id: item.track_id,
+          title: item.title,
+          artist: item.artist,
+          album: "Ocify Wrapped",
+          artwork: item.artwork || "",
+          duration_sec: item.duration_sec || 0,
+          stream_kind: item.track_id.startsWith("yt:") ? "full" : "preview",
+          source: item.track_id.startsWith("yt:") ? "youtube" : "deezer",
+          audio_url: item.track_id.startsWith("yt:")
+            ? `/api/stream/yt/${encodeURIComponent(item.track_id.slice(3))}`
+            : "",
+        };
+        audioEngine.playList([trackObj], 0);
+      });
+      ol.appendChild(li);
+    });
+    tracksCol.appendChild(ol);
+  } else {
+    tracksCol.appendChild(
+      el("p", "muted-meta", "Lagu yang paling sering Anda putar otomatis tercatat di sini untuk Wrapped.")
+    );
+  }
+
+  cols.append(artistsCol, tracksCol);
+  sec.appendChild(cols);
+
+  if (Array.isArray(stats.monthly_activity) && stats.monthly_activity.length === 12) {
+    const maxPlays = Math.max(1, ...stats.monthly_activity.map((m) => m.plays || 0));
+    const chartWrap = el("div", "wrapped-monthly-wrap");
+    chartWrap.appendChild(el("h3", "profile-subhead", `Aktivitas Bulanan ${stats.year}`));
+    const bars = el("div", "wrapped-monthly-bars");
+    stats.monthly_activity.forEach((m, idx) => {
+      const col = el("div", "wrapped-month-col");
+      const pct = Math.max(6, Math.round(((m.plays || 0) / maxPlays) * 100));
+      const track = el("div", "wrapped-month-track");
+      const fill = el("div", `wrapped-month-fill${m.plays > 0 ? " has-data" : ""}`);
+      fill.style.height = `${pct}%`;
+      fill.title = `${MONTH_SHORT_ID[idx]}: ${m.plays}x diputar (${m.minutes} mnt)`;
+      track.appendChild(fill);
+      col.append(track, el("span", "wrapped-month-label", MONTH_SHORT_ID[idx]));
+      bars.appendChild(col);
+    });
+    chartWrap.appendChild(bars);
+    sec.appendChild(chartWrap);
+  }
+
+  return sec;
+}
+
+async function renderProfilePageView(signal) {
+  viewRoot.replaceChildren();
+  const page = el("div", "profile-page");
+
+  const header = el("div", "page-header profile-page-header");
+  const headerLeft = el("div");
+  headerLeft.append(
+    el("h1", "page-title", "Profil & Aplikasi"),
+    el("p", "page-subtitle", "Kelola akun cloud Neon Anda, foto profil, statistik Ocify Wrapped, dan versi aplikasi.")
+  );
+  header.appendChild(headerLeft);
+  page.appendChild(header);
+
+  const user = store.getUser();
+
+  if (!user) {
+    const guestCard = el("section", "profile-card profile-guest-card liquid-glass-panel");
+    const badge = el("span", "hero-eyebrow");
+    badge.append(createIcon("cloud", 14), document.createTextNode(" Database Cloud Neon Aktif"));
+    guestCard.append(
+      badge,
+      el("h2", "profile-section-title", "Masuk untuk Menyimpan Profil & Ocify Wrapped"),
+      el(
+        "p",
+        "muted-meta",
+        "Buat akun atau masuk untuk mengunggah foto profil, menyinkronkan lagu disukai serta playlist lintas perangkat, dan merekam riwayat dengar untuk Ocify Wrapped."
+      )
+    );
+    const actions = el("div", "profile-guest-actions");
+    const loginBtn = el("button", "btn-primary", "Masuk Akun");
+    loginBtn.type = "button";
+    loginBtn.addEventListener("click", () => openAccountDialog("login"));
+    const regBtn = el("button", "btn-outline", "Daftar Akun Baru");
+    regBtn.type = "button";
+    regBtn.addEventListener("click", () => openAccountDialog("register"));
+    actions.append(loginBtn, regBtn);
+    guestCard.appendChild(actions);
+
+    page.append(guestCard, buildChangelogSection());
+    viewRoot.appendChild(page);
+    return;
+  }
+
+  const heroCard = el("section", "profile-card profile-page-hero liquid-glass-panel");
+  const heroMain = el("div", "profile-hero-main");
+
+  const avatarWrap = el("div", "profile-avatar-uploader");
+  const avatarFrame = el("div", "profile-page-avatar");
+  const renderAvatarInto = (avatarUrl, displayName) => {
+    avatarFrame.replaceChildren();
+    if (avatarUrl) {
+      const img = document.createElement("img");
+      img.src = avatarUrl;
+      img.alt = `Foto profil ${displayName}`;
+      img.className = "profile-page-avatar-img";
+      avatarFrame.appendChild(img);
+    } else {
+      avatarFrame.appendChild(el("span", "profile-page-avatar-initials", getUserInitials(displayName)));
+    }
+  };
+  renderAvatarInto(user.avatar, user.name);
+
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = "image/jpeg,image/png,image/webp,image/*";
+  fileInput.className = "sr-only";
+  fileInput.id = "profile-avatar-file";
+
+  const uploadBtn = el("button", "profile-avatar-cam-btn liquid-glass-orb");
+  uploadBtn.type = "button";
+  uploadBtn.setAttribute("aria-label", "Unggah foto profil");
+  uploadBtn.title = "Ganti foto profil";
+  uploadBtn.appendChild(createIcon("camera", 16));
+  uploadBtn.addEventListener("click", () => fileInput.click());
+
+  avatarWrap.append(avatarFrame, uploadBtn, fileInput);
+
+  const identity = el("div", "profile-page-identity");
+  const syncPill = el("span", "profile-cloud-pill");
+  syncPill.append(createIcon("cloud", 13), document.createTextNode(" Tersinkron ke Database Neon"));
+  const nameHeading = el("h2", "profile-page-name", user.name);
+  const emailP = el("p", "muted-meta", user.email);
+  const bioP = el("p", "profile-page-bio", user.bio || "Belum ada bio. Tambahkan bio singkat di bawah.");
+
+  const heroBtnRow = el("div", "profile-hero-btn-row");
+  const changePhotoBtn = el("button", "btn-outline btn-sm");
+  changePhotoBtn.type = "button";
+  changePhotoBtn.append(createIcon("camera", 14), document.createTextNode("Upload Foto"));
+  changePhotoBtn.addEventListener("click", () => fileInput.click());
+  heroBtnRow.appendChild(changePhotoBtn);
+
+  const removePhotoBtn = el("button", "btn-text btn-sm", "Hapus Foto");
+  removePhotoBtn.type = "button";
+  removePhotoBtn.hidden = !user.avatar;
+  heroBtnRow.appendChild(removePhotoBtn);
+
+  const logoutBtn = el("button", "btn-outline btn-sm profile-page-logout");
+  logoutBtn.type = "button";
+  logoutBtn.append(createIcon("logout", 14), document.createTextNode("Keluar"));
+  logoutBtn.addEventListener("click", async () => {
+    await store.logoutAccount();
+    syncAccountUI();
+    renderCurrentRoute();
+    announce("Anda telah keluar dari akun Ocify");
+  });
+  heroBtnRow.appendChild(logoutBtn);
+
+  identity.append(syncPill, nameHeading, emailP, bioP, heroBtnRow);
+  heroMain.append(avatarWrap, identity);
+  heroCard.appendChild(heroMain);
+
+  const editForm = el("form", "profile-edit-grid");
+  editForm.noValidate = true;
+
+  const nameGroup = el("div", "field-group");
+  const nameLabel = el("label", "", "Nama Tampilan");
+  nameLabel.setAttribute("for", "profile-page-name-input");
+  const nameInput = document.createElement("input");
+  nameInput.type = "text";
+  nameInput.id = "profile-page-name-input";
+  nameInput.maxLength = 60;
+  nameInput.value = user.name;
+  nameInput.placeholder = "Nama tampilan Anda";
+  nameGroup.append(nameLabel, nameInput);
+
+  const bioGroup = el("div", "field-group");
+  const bioLabel = el("label", "", "Bio Singkat");
+  bioLabel.setAttribute("for", "profile-page-bio-input");
+  const bioInput = document.createElement("input");
+  bioInput.type = "text";
+  bioInput.id = "profile-page-bio-input";
+  bioInput.maxLength = 180;
+  bioInput.value = user.bio || "";
+  bioInput.placeholder = "Misalnya: Penikmat pop Indonesia & DJ full bass";
+  bioGroup.append(bioLabel, bioInput);
+
+  const saveActions = el("div", "profile-edit-actions");
+  const saveBtn = el("button", "btn-primary", "Simpan Profil");
+  saveBtn.type = "submit";
+  const statusMsg = el("span", "profile-save-status");
+  statusMsg.setAttribute("role", "status");
+  saveActions.append(saveBtn, statusMsg);
+
+  editForm.append(nameGroup, bioGroup, saveActions);
+  heroCard.appendChild(editForm);
+
+  fileInput.addEventListener("change", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    fileInput.value = "";
+    if (!file) return;
+    statusMsg.textContent = "Memproses & mengunggah foto...";
+    statusMsg.classList.remove("is-error");
+    try {
+      const dataUrl = await compressAvatarFile(file);
+      const res = await store.updateProfile({ avatar: dataUrl });
+      if (!res.ok) throw new Error(res.error);
+      renderAvatarInto(res.user.avatar, res.user.name);
+      removePhotoBtn.hidden = false;
+      syncAccountUI();
+      statusMsg.textContent = "Foto profil tersimpan di database Neon.";
+      announce("Foto profil berhasil diperbarui");
+    } catch (err) {
+      statusMsg.textContent = err.message || "Gagal mengunggah foto profil.";
+      statusMsg.classList.add("is-error");
+    }
+  });
+
+  removePhotoBtn.addEventListener("click", async () => {
+    statusMsg.textContent = "Menghapus foto...";
+    statusMsg.classList.remove("is-error");
+    const res = await store.updateProfile({ avatar: "" });
+    if (res.ok) {
+      renderAvatarInto("", res.user.name);
+      removePhotoBtn.hidden = true;
+      syncAccountUI();
+      statusMsg.textContent = "Foto profil dihapus.";
+    } else {
+      statusMsg.textContent = res.error;
+      statusMsg.classList.add("is-error");
+    }
+  });
+
+  editForm.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    saveBtn.disabled = true;
+    statusMsg.textContent = "Menyimpan ke cloud...";
+    statusMsg.classList.remove("is-error");
+    const res = await store.updateProfile({
+      name: nameInput.value,
+      bio: bioInput.value,
+    });
+    saveBtn.disabled = false;
+    if (!res.ok) {
+      statusMsg.textContent = res.error;
+      statusMsg.classList.add("is-error");
+      return;
+    }
+    nameHeading.textContent = res.user.name;
+    bioP.textContent = res.user.bio || "Belum ada bio. Tambahkan bio singkat di bawah.";
+    renderAvatarInto(res.user.avatar, res.user.name);
+    syncAccountUI();
+    statusMsg.textContent = "Profil berhasil disimpan di database cloud.";
+    announce("Profil berhasil diperbarui");
+  });
+
+  const wrappedSlot = el("div", "wrapped-slot");
+  const mountWrapped = (data) => {
+    wrappedSlot.replaceChildren(
+      buildWrappedCard(data, async (btn) => {
+        btn.disabled = true;
+        try {
+          const fresh = await store.refreshWrapped();
+          if (fresh) mountWrapped(fresh);
+          announce("Statistik Ocify Wrapped diperbarui");
+        } catch {
+          // Keep existing wrapped card on transient network issue.
+        } finally {
+          btn.disabled = false;
+        }
+      })
+    );
+  };
+  mountWrapped(store.state.wrapped);
+
+  page.append(heroCard, wrappedSlot, buildChangelogSection());
+  viewRoot.appendChild(page);
+
+  // Hydrate fresh Wrapped stats directly from Neon DB without blocking initial paint.
+  if (store.getAuthToken()) {
+    api
+      .getWrapped(store.getAuthToken(), new Date().getFullYear(), signal)
+      .then((fresh) => {
+        if (signal && signal.aborted) return;
+        store.state.wrapped = fresh;
+        store.save();
+        if (uiState.route.name === "profile") {
+          mountWrapped(fresh);
+        }
+      })
+      .catch(() => {
+        // Keep cached or local fallback stats.
+      });
+  }
+}
+
 function renderCurrentRoute() {
   if (uiState.viewAbort) uiState.viewAbort.abort();
   uiState.viewAbort = new AbortController();
@@ -1829,6 +2458,8 @@ function renderCurrentRoute() {
   } else if (route.name === "library") {
     renderLibraryView(route.tab);
     return Promise.resolve();
+  } else if (route.name === "profile") {
+    return renderProfilePageView(signal);
   } else if (route.name === "playlist") {
     renderPlaylistDetailView(route.id);
     return Promise.resolve();
@@ -2980,49 +3611,45 @@ function syncAccountUI() {
   if (user) {
     const initials = getUserInitials(user.name);
     els.accountBtn.classList.add("is-logged-in");
-    els.accountBtn.setAttribute("aria-label", `Profil ${user.name}`);
+    els.accountBtn.setAttribute("aria-label", `Buka halaman profil ${user.name}`);
     els.accountBtn.title = `Profil ${user.name}`;
-    els.accountBtnAvatar.textContent = initials;
+    if (user.avatar) {
+      const img = document.createElement("img");
+      img.src = user.avatar;
+      img.alt = "";
+      img.className = "account-btn-avatar-img";
+      els.accountBtnAvatar.replaceChildren(img);
+    } else {
+      els.accountBtnAvatar.textContent = initials;
+    }
     els.accountBtnLabel.textContent = user.name;
-
-    els.accountDialogTitle.textContent = "Profil Anda";
-    els.authView.hidden = true;
-    els.profileView.hidden = false;
-    els.profileAvatarLg.textContent = initials;
-    els.profileDisplayName.textContent = user.name;
-    els.profileEmailLabel.textContent = user.email;
-    els.profileRenameInput.value = user.name;
-
-    const stats = store.getListeningStats();
-    els.statPlays.textContent = String(stats.totalPlays);
-    els.statLiked.textContent = String(stats.likedCount);
-    els.statPlaylists.textContent = String(stats.playlistCount);
   } else {
     els.accountBtn.classList.remove("is-logged-in");
     els.accountBtn.setAttribute("aria-label", "Masuk atau daftar akun Ocify");
     els.accountBtn.title = "Masuk / Daftar";
     els.accountBtnAvatar.replaceChildren(createIcon("user", 17));
     els.accountBtnLabel.textContent = "Masuk";
-
-    els.accountDialogTitle.textContent = "Masuk ke Ocify";
-    els.authView.hidden = false;
-    els.profileView.hidden = true;
   }
 }
 
-function openAccountDialog() {
+function openAccountDialog(preferredMode = "login") {
   if (uiState.drawerOpen) setDrawerState(false);
   setMobileNavMinimized(false);
+  if (store.getUser()) {
+    if (els.accountDialog.open) els.accountDialog.close();
+    window.location.hash = "#profil";
+    return;
+  }
   els.authError.hidden = true;
-  els.profileEditMsg.hidden = true;
   syncAccountUI();
+  setAuthMode(preferredMode, true);
   if (!els.accountDialog.open) {
     els.accountDialog.showModal();
   }
-  if (!store.getUser()) {
-    setAuthMode(activeAuthMode, true);
-    requestAnimationFrame(() => els.authEmailInput.focus());
-  }
+  requestAnimationFrame(() => {
+    syncSegmentedIndicator(els.authTabs, els.authTabIndicator, true);
+    els.authEmailInput.focus();
+  });
 }
 
 function bindGlobalEvents() {
@@ -3392,13 +4019,25 @@ function bindGlobalEvents() {
   document.addEventListener("gesturestart", preventGesture, { passive: false });
   document.addEventListener("gesturechange", preventGesture, { passive: false });
 
-  els.accountBtn.addEventListener("click", () => openAccountDialog());
+  els.accountBtn.addEventListener("click", () => {
+    if (store.getUser()) {
+      window.location.hash = "#profil";
+    } else {
+      openAccountDialog("login");
+    }
+  });
   wireTablistKeys(els.authTabs);
   els.authTabLogin.addEventListener("click", () => setAuthMode("login"));
   els.authTabRegister.addEventListener("click", () => setAuthMode("register"));
 
-  els.authForm.addEventListener("submit", (e) => {
+  els.authForm.addEventListener("submit", async (e) => {
     e.preventDefault();
+    const submitLabel = els.authSubmitBtn.textContent;
+    els.authSubmitBtn.disabled = true;
+    els.authSubmitBtn.textContent =
+      activeAuthMode === "register" ? "Membuat akun..." : "Memeriksa akun...";
+    els.authError.hidden = true;
+
     const payload = {
       name: els.authNameInput.value,
       email: els.authEmailInput.value,
@@ -3406,8 +4045,12 @@ function bindGlobalEvents() {
     };
     const res =
       activeAuthMode === "register"
-        ? store.registerAccount(payload)
-        : store.loginAccount(payload);
+        ? await store.registerAccount(payload)
+        : await store.loginAccount(payload);
+
+    els.authSubmitBtn.disabled = false;
+    els.authSubmitBtn.textContent = submitLabel;
+
     if (!res.ok) {
       els.authError.textContent = res.error;
       els.authError.hidden = false;
@@ -3415,28 +4058,16 @@ function bindGlobalEvents() {
     }
     els.authError.hidden = true;
     els.authForm.reset();
+    if (els.accountDialog.open) els.accountDialog.close();
+    applyTheme();
+    renderSidebarPlaylists();
     syncAccountUI();
     announce(`Berhasil masuk sebagai ${res.user.name}`);
-  });
-
-  els.profileEditForm.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const res = store.updateProfileName(els.profileRenameInput.value);
-    els.profileEditMsg.textContent = res.ok
-      ? "Nama profil berhasil diperbarui."
-      : res.error;
-    els.profileEditMsg.hidden = false;
-    if (res.ok) {
-      syncAccountUI();
-      announce(`Nama profil diubah menjadi ${res.user.name}`);
+    if (window.location.hash === "#profil") {
+      renderCurrentRoute();
+    } else {
+      window.location.hash = "#profil";
     }
-  });
-
-  els.profileLogoutBtn.addEventListener("click", () => {
-    store.logoutAccount();
-    syncAccountUI();
-    setAuthMode("login", true);
-    announce("Anda telah keluar dari akun Ocify");
   });
   els.cinemaMobileQueueBtn.addEventListener("click", () => setCinemaSheetOpen(true, "queue"));
   els.cinemaMobileLyricsBtn.addEventListener("click", () => setCinemaSheetOpen(true, "lyrics"));
@@ -3634,6 +4265,16 @@ function init() {
   const initialPromise = renderCurrentRoute();
   requestAnimationFrame(() => syncAllLiquidIndicators(true));
   scheduleSplashDismiss(initialPromise);
+
+  store.hydrateCloudSession().then((hydrated) => {
+    if (!hydrated) return;
+    applyTheme();
+    renderSidebarPlaylists();
+    syncAccountUI();
+    if (uiState.route.name === "profile" || uiState.route.name === "library") {
+      renderCurrentRoute();
+    }
+  });
 }
 
 init();
