@@ -9,13 +9,24 @@ const liveStatus = document.getElementById("live-status");
 const utilityDrawer = document.getElementById("utility-drawer");
 const playerBar = document.getElementById("player-bar");
 
-const APP_VERSION = "v1.7.1";
+const APP_VERSION = "v1.7.2";
 
 const APP_CHANGELOG = [
   {
-    version: "v1.7.1",
+    version: "v1.7.2",
     date: "Desember 2026",
     tag: "Terbaru",
+    title: "Perbaikan Total Lagu Penuh iOS (VISIONOS HLS + Anti 403)",
+    items: [
+      "Mengganti klien InnerTube iOS yang terkena 403 mid-stream (penyebab lagu jatuh ke 30 detik) menjadi VISIONOS dengan Audio-Only HLS (.m3u8) & AAC-LC 128kbps.",
+      "Pemutaran lagu penuh 3 menit hingga set DJ 2 jam kini langsung jalan penuh di iPhone tanpa terpotong 30 detik, tetap hidup di background dan Lock Screen.",
+      "Memangkas buffer awal AVPlayer ke 2 detik dengan playImmediately agar lagu mulai jauh lebih cepat.",
+    ],
+  },
+  {
+    version: "v1.7.1",
+    date: "Desember 2026",
+    tag: "Performa",
     title: "Akselerasi Muat Lagu iOS & Perbaikan Antrean Chart",
     items: [
       "Memperbaiki bug video_id Audius yang sebelumnya membuat lagu chart tertentu menunggu 10 sampai 15 detik sebelum mulai.",

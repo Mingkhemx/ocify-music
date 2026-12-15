@@ -63,14 +63,18 @@ private struct ResolvedNativeStream {
     let durationSec: Double
     let streamKind: String
     let fromCache: Bool
+    let fallbackUrl: URL?
+    let fallbackMimeType: String?
 }
 
 private struct CachedYtStream {
     let url: URL
     let headers: [String: String]
-    let mimeType: String
+    let mimeType: String?
     let durationSec: Double
     let expiresAt: Date
+    let fallbackUrl: URL?
+    let fallbackMimeType: String?
 }
 
 @objc(OcifyNativeAudioPlugin)
@@ -90,8 +94,12 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "getState", returnType: CAPPluginReturnPromise)
     ]
 
+    private let visionClientUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15"
     private let iosClientUA = "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)"
     private let vrClientUA = "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip"
+    private var cachedVisitorId: String = ""
+    private var visitorIdExpiresAt: Date = .distantPast
+    private let visitorLock = NSLock()
 
     private lazy var session: URLSession = {
         let config = URLSessionConfiguration.default
@@ -120,7 +128,7 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     private var isBuffering: Bool = false
     private var isPlayingNow: Bool = false
     private var wasPlayingBeforeInterruption: Bool = false
-    private var attemptedFallbackForToken: Bool = false
+    private var fallbackStage: Int = 0
     private var activeStreamKind: String = "full"
     private var currentVolume: Float = 0.85
 
@@ -186,6 +194,7 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         setupRemoteCommandCenter()
         setupSessionNotifications()
         setupPlayerObservers()
+        fetchVisitorIdIfNeeded { _ in }
     }
 
     private func configureAudioSession(active: Bool) {
@@ -677,7 +686,7 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         guard let track = currentTrack else { return }
         loadToken += 1
         let token = loadToken
-        attemptedFallbackForToken = false
+        fallbackStage = 0
         wantPlay = autoplay
         isBuffering = autoplay
         isPlayingNow = false
@@ -780,23 +789,11 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func handleItemFailure(track: OcifyTrackItem, stream: ResolvedNativeStream, token: Int, error: Error?) {
-        CAPLog.print("OcifyNativeAudio item failed: \(error?.localizedDescription ?? "unknown")")
-        guard !attemptedFallbackForToken else {
-            isBuffering = false
-            isPlayingNow = false
-            wantPlay = false
-            endBackgroundTransitionTask()
-            emitState()
-            notifyListeners("error", data: [
-                "message": "Koneksi audio terputus. Coba ketuk Putar sekali lagi atau ganti lagu."
-            ])
-            return
-        }
+        CAPLog.print("OcifyNativeAudio item failed (stage \(fallbackStage)): \(error?.localizedDescription ?? "unknown")")
 
-        attemptedFallbackForToken = true
-
-        // If a cached YouTube URL expired, re-fetch a fresh URL once before falling back.
-        if !track.videoId.isEmpty && stream.fromCache {
+        // Stage 0 -> 1: If a cached YouTube URL expired, clear cache and force a fresh VISIONOS resolve.
+        if fallbackStage == 0 && !track.videoId.isEmpty && stream.fromCache {
+            fallbackStage = 1
             removeCachedYt(track.videoId)
             resolveStream(for: track, forceRefreshYoutube: true) { [weak self] fresh in
                 DispatchQueue.main.async {
@@ -811,23 +808,58 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             return
         }
 
-        // Otherwise try direct Vercel proxy or preview fallback if not already using it.
-        if !track.videoId.isEmpty,
+        // Stage < 2: If VISIONOS HLS failed, immediately try the direct on-device VISIONOS itag=140 audio/mp4 URL.
+        if fallbackStage < 2, let directFallback = stream.fallbackUrl, directFallback != stream.url {
+            fallbackStage = 2
+            let directStream = ResolvedNativeStream(
+                url: directFallback,
+                headers: [:],
+                mimeType: stream.fallbackMimeType ?? "audio/mp4",
+                durationSec: stream.durationSec > 0 ? stream.durationSec : track.durationSec,
+                streamKind: "full",
+                fromCache: false,
+                fallbackUrl: nil,
+                fallbackMimeType: nil
+            )
+            startAVPlayer(with: directStream, track: track, token: token, autoplay: wantPlay)
+            return
+        }
+
+        // Stage < 3: Try the Vercel /api/stream/yt proxy if not already using it.
+        if fallbackStage < 3,
+           !track.videoId.isEmpty,
            let proxyUrl = normalizeUrl("/api/stream/yt/\(track.videoId)"),
            stream.url.absoluteString != proxyUrl.absoluteString {
+            fallbackStage = 3
             let proxyStream = ResolvedNativeStream(
                 url: proxyUrl,
                 headers: [:],
                 mimeType: "audio/mp4",
                 durationSec: track.durationSec,
                 streamKind: "full",
-                fromCache: false
+                fromCache: false,
+                fallbackUrl: nil,
+                fallbackMimeType: nil
             )
             startAVPlayer(with: proxyStream, track: track, token: token, autoplay: wantPlay)
             return
         }
 
-        fallbackToPreviewOrStop(track: track, token: token)
+        // Stage < 4: Absolute final fallback to previewUrl (only if every full-track route failed).
+        if fallbackStage < 4 {
+            fallbackStage = 4
+            fallbackToPreviewOrStop(track: track, token: token)
+            return
+        }
+
+        isBuffering = false
+        isPlayingNow = false
+        wantPlay = false
+        endBackgroundTransitionTask()
+        emitState()
+        notifyListeners("error", data: [
+            "message": "Koneksi audio terputus. Coba ketuk Putar sekali lagi atau ganti lagu."
+        ])
     }
 
     private func fallbackToPreviewOrStop(track: OcifyTrackItem, token: Int) {
@@ -838,7 +870,9 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                 mimeType: inferMimeType(for: previewUrl),
                 durationSec: track.durationSec > 0 ? min(track.durationSec, 30) : 30,
                 streamKind: "preview",
-                fromCache: false
+                fromCache: false,
+                fallbackUrl: nil,
+                fallbackMimeType: nil
             )
             activeStreamKind = "preview"
             startAVPlayer(with: fallbackStream, track: track, token: token, autoplay: wantPlay)
@@ -879,7 +913,9 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                         mimeType: "audio/mp4",
                         durationSec: track.durationSec,
                         streamKind: "full",
-                        fromCache: false
+                        fromCache: false,
+                        fallbackUrl: nil,
+                        fallbackMimeType: nil
                     ))
                     return
                 }
@@ -890,7 +926,9 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                         mimeType: self.inferMimeType(for: prevUrl),
                         durationSec: 30,
                         streamKind: "preview",
-                        fromCache: false
+                        fromCache: false,
+                        fallbackUrl: nil,
+                        fallbackMimeType: nil
                     ))
                     return
                 }
@@ -927,7 +965,9 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                         mimeType: self.inferMimeType(for: directUrl),
                         durationSec: resolvedDur > 0 ? resolvedDur : track.durationSec,
                         streamKind: "full",
-                        fromCache: false
+                        fromCache: false,
+                        fallbackUrl: nil,
+                        fallbackMimeType: nil
                     ))
                     return
                 }
@@ -938,7 +978,9 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                         mimeType: self.inferMimeType(for: fallback),
                         durationSec: track.durationSec,
                         streamKind: "preview",
-                        fromCache: false
+                        fromCache: false,
+                        fallbackUrl: nil,
+                        fallbackMimeType: nil
                     ))
                     return
                 }
@@ -956,11 +998,97 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                 mimeType: inferMimeType(for: directUrl),
                 durationSec: track.durationSec,
                 streamKind: track.streamKind,
-                fromCache: false
+                fromCache: false,
+                fallbackUrl: nil,
+                fallbackMimeType: nil
             ))
             return
         }
         completion(nil)
+    }
+
+    private func fetchVisitorIdIfNeeded(forceRefresh: Bool = false, completion: @escaping (String?) -> Void) {
+        visitorLock.lock()
+        if !forceRefresh && !cachedVisitorId.isEmpty && visitorIdExpiresAt > Date() {
+            let id = cachedVisitorId
+            visitorLock.unlock()
+            completion(id)
+            return
+        }
+        visitorLock.unlock()
+
+        guard let url = URL(string: "https://www.youtube.com/sw.js_data") else {
+            completion(nil)
+            return
+        }
+        var req = URLRequest(url: url)
+        req.httpMethod = "GET"
+        req.setValue(visionClientUA, forHTTPHeaderField: "User-Agent")
+
+        session.dataTask(with: req) { [weak self] data, response, error in
+            guard
+                let self = self,
+                error == nil,
+                let http = response as? HTTPURLResponse,
+                http.statusCode == 200,
+                let data = data,
+                let text = String(data: data, encoding: .utf8),
+                let regex = try? NSRegularExpression(pattern: "\"(Cg[A-Za-z0-9_%-]{20,})\""),
+                let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
+                let range = Range(match.range(at: 1), in: text)
+            else {
+                completion(nil)
+                return
+            }
+            let vid = String(text[range])
+            self.visitorLock.lock()
+            self.cachedVisitorId = vid
+            self.visitorIdExpiresAt = Date().addingTimeInterval(6 * 60 * 60)
+            self.visitorLock.unlock()
+            completion(vid)
+        }.resume()
+    }
+
+    private func extractAudioOnlyHlsUrl(from masterUrl: URL, completion: @escaping (URL?) -> Void) {
+        var req = URLRequest(url: masterUrl)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 5
+        session.dataTask(with: req) { data, response, error in
+            guard
+                error == nil,
+                let http = response as? HTTPURLResponse,
+                http.statusCode == 200,
+                let data = data,
+                let text = String(data: data, encoding: .utf8)
+            else {
+                completion(nil)
+                return
+            }
+            var bestGroup = -1
+            var bestUri: URL?
+            let lines = text.components(separatedBy: .newlines)
+            for line in lines {
+                guard line.hasPrefix("#EXT-X-MEDIA:"), line.contains("TYPE=AUDIO") else { continue }
+                guard let uriStart = line.range(of: "URI=\"") else { continue }
+                let afterUri = line[uriStart.upperBound...]
+                guard let uriEnd = afterUri.firstIndex(of: "\"") else { continue }
+                let uriStr = String(afterUri[..<uriEnd])
+                guard let parsed = URL(string: uriStr) else { continue }
+
+                var groupNum = 0
+                if let gStart = line.range(of: "GROUP-ID=\"") {
+                    let afterG = line[gStart.upperBound...]
+                    if let gEnd = afterG.firstIndex(of: "\"") {
+                        groupNum = Int(afterG[..<gEnd]) ?? 0
+                    }
+                }
+                if groupNum >= bestGroup {
+                    bestGroup = groupNum
+                    bestUri = parsed
+                }
+            }
+            completion(bestUri)
+        }.resume()
     }
 
     private func resolveYoutubeAudioOnDevice(videoId: String, forceRefresh: Bool, completion: @escaping (ResolvedNativeStream?) -> Void) {
@@ -971,51 +1099,83 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                 mimeType: cached.mimeType,
                 durationSec: cached.durationSec,
                 streamKind: "full",
-                fromCache: true
+                fromCache: true,
+                fallbackUrl: cached.fallbackUrl,
+                fallbackMimeType: cached.fallbackMimeType
             ))
             return
         }
 
-        // Primary: YouTube IOS InnerTube client from the iPhone's own IP (returns AAC-LC audio/mp4 itag 140).
-        let iosPayload: [String: Any] = [
-            "videoId": videoId,
-            "context": [
-                "client": [
-                    "clientName": "IOS",
-                    "clientVersion": "20.10.4",
-                    "deviceMake": "Apple",
-                    "deviceModel": "iPhone16,2",
-                    "osName": "iPhone",
-                    "osVersion": "18.3.2.22D82",
-                    "hl": "en",
-                    "gl": "ID"
-                ]
-            ]
-        ]
-
-        requestInnerTube(videoId: videoId, payload: iosPayload, userAgent: iosClientUA) { [weak self] iosStream in
+        // Primary: YouTube VISIONOS client + visitorId (zero GVS 403 mid-stream errors, returns Apple-native Audio-Only HLS + itag 140).
+        fetchVisitorIdIfNeeded(forceRefresh: forceRefresh) { [weak self] visitorId in
             guard let self = self else { return }
-            if let iosStream = iosStream {
-                completion(iosStream)
-                return
-            }
-            // Fallback: ANDROID_VR client
-            let vrPayload: [String: Any] = [
+            let visionPayload: [String: Any] = [
                 "videoId": videoId,
                 "context": [
                     "client": [
-                        "clientName": "ANDROID_VR",
-                        "clientVersion": "1.60.19",
-                        "deviceMake": "Oculus",
-                        "deviceModel": "Quest 3",
-                        "osName": "Android",
-                        "osVersion": "12L",
+                        "clientName": "VISIONOS",
+                        "clientVersion": "1.02",
+                        "deviceMake": "Apple",
+                        "deviceModel": "RealityDevice17,1",
+                        "userAgent": self.visionClientUA,
+                        "osName": "visionOS",
+                        "osVersion": "26.5.23O471",
                         "hl": "en",
-                        "gl": "US"
+                        "timeZone": "UTC",
+                        "utcOffsetMinutes": 0
                     ]
-                ]
+                ],
+                "contentCheckOk": true,
+                "racyCheckOk": true
             ]
-            self.requestInnerTube(videoId: videoId, payload: vrPayload, userAgent: self.vrClientUA, completion: completion)
+            var visionHeaders: [String: String] = [
+                "X-Youtube-Client-Name": "101",
+                "X-Youtube-Client-Version": "1.02",
+                "Origin": "https://www.youtube.com"
+            ]
+            if let vid = visitorId, !vid.isEmpty {
+                visionHeaders["X-Goog-Visitor-Id"] = vid
+            }
+
+            self.requestInnerTube(
+                videoId: videoId,
+                payload: visionPayload,
+                userAgent: self.visionClientUA,
+                extraHeaders: visionHeaders,
+                preferAudioOnlyHls: true
+            ) { [weak self] visionStream in
+                guard let self = self else { return }
+                if let visionStream = visionStream {
+                    completion(visionStream)
+                    return
+                }
+                // Secondary fallback: ANDROID_VR client
+                let vrPayload: [String: Any] = [
+                    "videoId": videoId,
+                    "context": [
+                        "client": [
+                            "clientName": "ANDROID_VR",
+                            "clientVersion": "1.60.19",
+                            "deviceMake": "Oculus",
+                            "deviceModel": "Quest 3",
+                            "osName": "Android",
+                            "osVersion": "12L",
+                            "hl": "en",
+                            "gl": "US"
+                        ]
+                    ],
+                    "contentCheckOk": true,
+                    "racyCheckOk": true
+                ]
+                self.requestInnerTube(
+                    videoId: videoId,
+                    payload: vrPayload,
+                    userAgent: self.vrClientUA,
+                    extraHeaders: [:],
+                    preferAudioOnlyHls: false,
+                    completion: completion
+                )
+            }
         }
     }
 
@@ -1023,6 +1183,8 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         videoId: String,
         payload: [String: Any],
         userAgent: String,
+        extraHeaders: [String: String],
+        preferAudioOnlyHls: Bool,
         completion: @escaping (ResolvedNativeStream?) -> Void
     ) {
         guard
@@ -1038,6 +1200,9 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         req.httpBody = bodyData
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(userAgent, forHTTPHeaderField: "User-Agent")
+        for (k, v) in extraHeaders {
+            req.setValue(v, forHTTPHeaderField: k)
+        }
 
         session.dataTask(with: req) { [weak self] data, response, error in
             guard
@@ -1059,8 +1224,10 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             }
 
             let streamingData = root["streamingData"] as? [String: Any]
-            let adaptive = (streamingData?["adaptiveFormats"] as? [[String: Any]]) ?? []
+            let videoDetails = root["videoDetails"] as? [String: Any]
+            let durationSec = Double((videoDetails?["lengthSeconds"] as? String) ?? "0") ?? 0
 
+            let adaptive = (streamingData?["adaptiveFormats"] as? [[String: Any]]) ?? []
             var mp4AudioFormats: [(url: URL, bitrate: Int, mime: String)] = []
             for fmt in adaptive {
                 guard
@@ -1073,42 +1240,86 @@ public class OcifyNativeAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                 let cleanMime = mimeRaw.components(separatedBy: ";").first ?? "audio/mp4"
                 mp4AudioFormats.append((url: url, bitrate: bitrate, mime: cleanMime))
             }
-
             mp4AudioFormats.sort { $0.bitrate > $1.bitrate }
 
-            let videoDetails = root["videoDetails"] as? [String: Any]
-            let durationSec = Double((videoDetails?["lengthSeconds"] as? String) ?? "0") ?? 0
+            // Prefer Apple-native Audio-Only HLS (.m3u8) on VISIONOS for instant start, zero 403, and instant seek even on 2-hour DJ mixes.
+            if preferAudioOnlyHls,
+               let hlsStr = streamingData?["hlsManifestUrl"] as? String,
+               let masterUrl = URL(string: hlsStr) {
+                self.extractAudioOnlyHlsUrl(from: masterUrl) { [weak self] audioHlsUrl in
+                    guard let self = self else { return }
+                    if let hlsUrl = audioHlsUrl {
+                        let mp4Fallback = mp4AudioFormats.first
+                        let cached = CachedYtStream(
+                            url: hlsUrl,
+                            headers: [:],
+                            mimeType: nil,
+                            durationSec: durationSec,
+                            expiresAt: Date().addingTimeInterval(25 * 60),
+                            fallbackUrl: mp4Fallback?.url,
+                            fallbackMimeType: mp4Fallback?.mime
+                        )
+                        self.setCachedYt(videoId, cached)
+                        completion(ResolvedNativeStream(
+                            url: hlsUrl,
+                            headers: [:],
+                            mimeType: nil,
+                            durationSec: durationSec,
+                            streamKind: "full",
+                            fromCache: false,
+                            fallbackUrl: mp4Fallback?.url,
+                            fallbackMimeType: mp4Fallback?.mime
+                        ))
+                        return
+                    }
+                    if let best = mp4AudioFormats.first {
+                        let cached = CachedYtStream(
+                            url: best.url,
+                            headers: [:],
+                            mimeType: best.mime,
+                            durationSec: durationSec,
+                            expiresAt: Date().addingTimeInterval(25 * 60),
+                            fallbackUrl: nil,
+                            fallbackMimeType: nil
+                        )
+                        self.setCachedYt(videoId, cached)
+                        completion(ResolvedNativeStream(
+                            url: best.url,
+                            headers: [:],
+                            mimeType: best.mime,
+                            durationSec: durationSec,
+                            streamKind: "full",
+                            fromCache: false,
+                            fallbackUrl: nil,
+                            fallbackMimeType: nil
+                        ))
+                        return
+                    }
+                    completion(nil)
+                }
+                return
+            }
 
             if let best = mp4AudioFormats.first {
-                let headers = ["User-Agent": userAgent]
                 let cached = CachedYtStream(
                     url: best.url,
-                    headers: headers,
+                    headers: [:],
                     mimeType: best.mime,
                     durationSec: durationSec,
-                    expiresAt: Date().addingTimeInterval(25 * 60)
+                    expiresAt: Date().addingTimeInterval(25 * 60),
+                    fallbackUrl: nil,
+                    fallbackMimeType: nil
                 )
                 self.setCachedYt(videoId, cached)
                 completion(ResolvedNativeStream(
                     url: best.url,
-                    headers: headers,
+                    headers: [:],
                     mimeType: best.mime,
                     durationSec: durationSec,
                     streamKind: "full",
-                    fromCache: false
-                ))
-                return
-            }
-
-            // Live / special HLS fallback if provided by YouTube iOS response.
-            if let hlsStr = streamingData?["hlsManifestUrl"] as? String, let hlsUrl = URL(string: hlsStr) {
-                completion(ResolvedNativeStream(
-                    url: hlsUrl,
-                    headers: ["User-Agent": userAgent],
-                    mimeType: "application/vnd.apple.mpegurl",
-                    durationSec: durationSec,
-                    streamKind: "full",
-                    fromCache: false
+                    fromCache: false,
+                    fallbackUrl: nil,
+                    fallbackMimeType: nil
                 ))
                 return
             }
