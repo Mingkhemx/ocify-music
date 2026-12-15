@@ -98,6 +98,11 @@ const els = {
   cinemaEqResetBtn: document.getElementById("cinema-eq-reset-btn"),
   cinemaEqPresets: document.getElementById("cinema-eq-presets"),
   cinemaEqSliders: document.getElementById("cinema-eq-sliders"),
+  cinemaSheetBackdrop: document.getElementById("cinema-sheet-backdrop"),
+  cinemaSheetCloseBtn: document.getElementById("cinema-sheet-close-btn"),
+  cinemaMobileQueueBtn: document.getElementById("cinema-mobile-queue-btn"),
+  cinemaMobileLyricsBtn: document.getElementById("cinema-mobile-lyrics-btn"),
+  cinemaMobileStudioBtn: document.getElementById("cinema-mobile-studio-btn"),
 };
 
 const uiState = {
@@ -109,6 +114,7 @@ const uiState = {
   activeDrawerTab: "lyrics",
   drawerOpen: false,
   cinemaTab: "queue",
+  cinemaSheetOpen: false,
   vizMode: "bars",
   pendingTrackForPlaylist: null,
   currentLyrics: null,
@@ -235,6 +241,7 @@ function hydrateStaticIcons() {
   setButtonIcon(els.cinemaNext, "next", 22);
   setButtonIcon(els.cinemaRepeat, "repeat", 18);
   setButtonIcon(els.cinemaMuteBtn, "volume", 18);
+  setButtonIcon(els.cinemaSheetCloseBtn, "close", 18);
   document.querySelectorAll("[data-close-dialog]").forEach((btn) => {
     if (btn.classList.contains("icon-btn")) {
       setButtonIcon(btn, "close", 18);
@@ -1832,6 +1839,38 @@ function cyclePlaybackSpeed() {
   announce(`Kecepatan putar diubah ke ${next}x`);
 }
 
+const isMobileCinemaLayout = () =>
+  window.matchMedia("(max-width: 900px)").matches;
+
+function syncMobileCinemaButtons() {
+  const open = uiState.cinemaSheetOpen;
+  if (els.cinemaMobileQueueBtn) {
+    els.cinemaMobileQueueBtn.setAttribute("aria-expanded", String(open && uiState.cinemaTab === "queue"));
+  }
+  if (els.cinemaMobileLyricsBtn) {
+    els.cinemaMobileLyricsBtn.setAttribute("aria-expanded", String(open && uiState.cinemaTab === "lyrics"));
+  }
+  if (els.cinemaMobileStudioBtn) {
+    els.cinemaMobileStudioBtn.setAttribute("aria-expanded", String(open && uiState.cinemaTab === "studio"));
+  }
+}
+
+function setCinemaSheetOpen(open, tabName) {
+  uiState.cinemaSheetOpen = Boolean(open);
+  els.cinemaDialog.classList.toggle("is-sheet-open", uiState.cinemaSheetOpen);
+  if (uiState.cinemaSheetOpen && tabName) {
+    setCinemaTab(tabName);
+  } else {
+    syncMobileCinemaButtons();
+  }
+
+  if (uiState.cinemaSheetOpen && uiState.cinemaTab === "studio") {
+    requestAnimationFrame(() => startCinemaVisualizerLoop());
+  } else if (!uiState.cinemaSheetOpen && isMobileCinemaLayout()) {
+    stopCinemaVisualizerLoop();
+  }
+}
+
 function setCinemaTab(tabName) {
   uiState.cinemaTab = tabName;
   const tabs = [
@@ -1845,8 +1884,13 @@ function setCinemaTab(tabName) {
     item.tab.tabIndex = selected ? 0 : -1;
     item.panel.hidden = !selected;
   }
+  syncMobileCinemaButtons();
 
-  if (els.cinemaDialog.open && tabName === "studio") {
+  const studioVisible =
+    els.cinemaDialog.open &&
+    tabName === "studio" &&
+    (!isMobileCinemaLayout() || uiState.cinemaSheetOpen);
+  if (studioVisible) {
     startCinemaVisualizerLoop();
   } else {
     stopCinemaVisualizerLoop();
@@ -1858,7 +1902,11 @@ function setVizMode(mode) {
   document.querySelectorAll("[data-viz-mode]").forEach((btn) => {
     btn.setAttribute("aria-pressed", String(btn.getAttribute("data-viz-mode") === mode));
   });
-  if (els.cinemaDialog.open && uiState.cinemaTab === "studio") {
+  if (
+    els.cinemaDialog.open &&
+    uiState.cinemaTab === "studio" &&
+    (!isMobileCinemaLayout() || uiState.cinemaSheetOpen)
+  ) {
     startCinemaVisualizerLoop();
   }
 }
@@ -1871,6 +1919,7 @@ function openCinemaStage(tabName) {
   if (uiState.drawerOpen) {
     setDrawerState(false);
   }
+  setCinemaSheetOpen(false);
   setCinemaTab(tabName || "queue");
   if (!els.cinemaDialog.open) {
     els.cinemaDialog.showModal();
@@ -1879,7 +1928,7 @@ function openCinemaStage(tabName) {
   syncTimeControls();
   requestAnimationFrame(() => {
     renderWaveforms();
-    if (uiState.cinemaTab === "studio") {
+    if (uiState.cinemaTab === "studio" && !isMobileCinemaLayout()) {
       startCinemaVisualizerLoop();
     }
   });
@@ -1995,7 +2044,11 @@ function syncPlayerControls() {
     }
   }
 
-  if (els.cinemaDialog.open && uiState.cinemaTab === "studio") {
+  if (
+    els.cinemaDialog.open &&
+    uiState.cinemaTab === "studio" &&
+    (!isMobileCinemaLayout() || uiState.cinemaSheetOpen)
+  ) {
     if (playing) startCinemaVisualizerLoop();
     else {
       stopCinemaVisualizerLoop();
@@ -2791,7 +2844,19 @@ function bindGlobalEvents() {
 
   els.openCinemaBtn.addEventListener("click", () => openCinemaStage());
   els.btnExpandCinema.addEventListener("click", () => openCinemaStage());
+  els.cinemaMobileQueueBtn.addEventListener("click", () => setCinemaSheetOpen(true, "queue"));
+  els.cinemaMobileLyricsBtn.addEventListener("click", () => setCinemaSheetOpen(true, "lyrics"));
+  els.cinemaMobileStudioBtn.addEventListener("click", () => setCinemaSheetOpen(true, "studio"));
+  els.cinemaSheetBackdrop.addEventListener("click", () => setCinemaSheetOpen(false));
+  els.cinemaSheetCloseBtn.addEventListener("click", () => setCinemaSheetOpen(false));
+  els.cinemaDialog.addEventListener("cancel", (e) => {
+    if (uiState.cinemaSheetOpen && isMobileCinemaLayout()) {
+      e.preventDefault();
+      setCinemaSheetOpen(false);
+    }
+  });
   els.cinemaDialog.addEventListener("close", () => {
+    setCinemaSheetOpen(false);
     stopCinemaVisualizerLoop();
   });
 

@@ -429,13 +429,34 @@
             <label for="cinema-volume-slider" class="sr-only">Volume audio panggung penuh</label>
             <input type="range" id="cinema-volume-slider" class="range-slider volume-slider" min="0" max="1" step="0.01" value="0.85">
           </div>
+
+          <div class="cinema-mobile-dock" role="group" aria-label="Buka popup antrean, lirik, atau equalizer">
+            <button type="button" class="cinema-mobile-action" id="cinema-mobile-queue-btn" aria-expanded="false" aria-controls="cinema-companion">
+              <span data-icon="queue" aria-hidden="true"></span>
+              <span>Antrean</span>
+            </button>
+            <button type="button" class="cinema-mobile-action" id="cinema-mobile-lyrics-btn" aria-expanded="false" aria-controls="cinema-companion">
+              <span data-icon="lyrics" aria-hidden="true"></span>
+              <span>Lirik</span>
+            </button>
+            <button type="button" class="cinema-mobile-action" id="cinema-mobile-studio-btn" aria-expanded="false" aria-controls="cinema-companion">
+              <span data-icon="eq" aria-hidden="true"></span>
+              <span>Studio & EQ</span>
+            </button>
+          </div>
         </section>
 
-        <section class="cinema-companion" aria-label="Antrean, lirik, dan studio visualizer">
-          <div class="cinema-tabs" role="tablist" aria-label="Panel pendamping panggung">
-            <button type="button" role="tab" id="cinema-tab-queue" aria-selected="true" aria-controls="cinema-panel-queue" tabindex="0">Antrean</button>
-            <button type="button" role="tab" id="cinema-tab-lyrics" aria-selected="false" aria-controls="cinema-panel-lyrics" tabindex="-1">Lirik</button>
-            <button type="button" role="tab" id="cinema-tab-studio" aria-selected="false" aria-controls="cinema-panel-studio" tabindex="-1">Studio & EQ</button>
+        <div class="cinema-sheet-backdrop" id="cinema-sheet-backdrop" aria-hidden="true"></div>
+
+        <section id="cinema-companion" class="cinema-companion" aria-label="Antrean, lirik, dan studio visualizer">
+          <div class="cinema-sheet-handle" aria-hidden="true"><span></span></div>
+          <div class="cinema-companion-head">
+            <div class="cinema-tabs" role="tablist" aria-label="Panel pendamping panggung">
+              <button type="button" role="tab" id="cinema-tab-queue" aria-selected="true" aria-controls="cinema-panel-queue" tabindex="0">Antrean</button>
+              <button type="button" role="tab" id="cinema-tab-lyrics" aria-selected="false" aria-controls="cinema-panel-lyrics" tabindex="-1">Lirik</button>
+              <button type="button" role="tab" id="cinema-tab-studio" aria-selected="false" aria-controls="cinema-panel-studio" tabindex="-1">Studio & EQ</button>
+            </div>
+            <button type="button" class="icon-btn cinema-sheet-close-btn" id="cinema-sheet-close-btn" aria-label="Tutup popup panel"></button>
           </div>
 
           <div id="cinema-panel-queue" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-queue">
