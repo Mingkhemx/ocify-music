@@ -103,7 +103,7 @@ const uiState = {
   libraryTab: "liked",
   activeDrawerTab: "lyrics",
   drawerOpen: false,
-  cinemaTab: "lyrics",
+  cinemaTab: "queue",
   vizMode: "bars",
   pendingTrackForPlaylist: null,
   currentLyrics: null,
@@ -1863,11 +1863,7 @@ function openCinemaStage(tabName) {
   if (uiState.drawerOpen) {
     setDrawerState(false);
   }
-  if (tabName) {
-    setCinemaTab(tabName);
-  } else {
-    setCinemaTab(uiState.cinemaTab);
-  }
+  setCinemaTab(tabName || "queue");
   if (!els.cinemaDialog.open) {
     els.cinemaDialog.showModal();
   }

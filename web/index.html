@@ -430,23 +430,23 @@
           </div>
         </section>
 
-        <section class="cinema-companion" aria-label="Lirik, antrean, dan studio visualizer">
+        <section class="cinema-companion" aria-label="Antrean, lirik, dan studio visualizer">
           <div class="cinema-tabs" role="tablist" aria-label="Panel pendamping panggung">
-            <button type="button" role="tab" id="cinema-tab-lyrics" aria-selected="true" aria-controls="cinema-panel-lyrics" tabindex="0">Lirik</button>
-            <button type="button" role="tab" id="cinema-tab-queue" aria-selected="false" aria-controls="cinema-panel-queue" tabindex="-1">Antrean</button>
+            <button type="button" role="tab" id="cinema-tab-queue" aria-selected="true" aria-controls="cinema-panel-queue" tabindex="0">Antrean</button>
+            <button type="button" role="tab" id="cinema-tab-lyrics" aria-selected="false" aria-controls="cinema-panel-lyrics" tabindex="-1">Lirik</button>
             <button type="button" role="tab" id="cinema-tab-studio" aria-selected="false" aria-controls="cinema-panel-studio" tabindex="-1">Studio & EQ</button>
           </div>
 
-          <div id="cinema-panel-lyrics" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-lyrics">
-            <div id="cinema-lyrics-list" class="cinema-lyrics-list"></div>
-          </div>
-
-          <div id="cinema-panel-queue" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-queue" hidden>
+          <div id="cinema-panel-queue" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-queue">
             <div class="queue-toolbar">
               <span id="cinema-queue-count" class="cinema-muted">0 lagu di antrean</span>
               <button type="button" class="btn-text" id="cinema-clear-queue-btn">Kosongkan</button>
             </div>
             <div id="cinema-queue-list" class="queue-list"></div>
+          </div>
+
+          <div id="cinema-panel-lyrics" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-lyrics" hidden>
+            <div id="cinema-lyrics-list" class="cinema-lyrics-list"></div>
           </div>
 
           <div id="cinema-panel-studio" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-studio" hidden>
