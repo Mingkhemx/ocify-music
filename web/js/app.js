@@ -32,7 +32,6 @@ const els = {
   playerArt: document.getElementById("player-artwork"),
   playerTitle: document.getElementById("player-title"),
   playerArtist: document.getElementById("player-artist"),
-  playerBadge: document.getElementById("player-stream-badge"),
   playerLikeBtn: document.getElementById("player-like-btn"),
   playerAddPlaylistBtn: document.getElementById("player-add-playlist-btn"),
   btnShuffle: document.getElementById("btn-shuffle"),
@@ -71,7 +70,6 @@ const els = {
   cinemaArt: document.getElementById("cinema-artwork"),
   cinemaTitle: document.getElementById("cinema-title"),
   cinemaArtist: document.getElementById("cinema-artist"),
-  cinemaBadge: document.getElementById("cinema-stream-badge"),
   cinemaSpeedBtn: document.getElementById("cinema-speed-btn"),
   cinemaLikeBtn: document.getElementById("cinema-like-btn"),
   cinemaAddPlBtn: document.getElementById("cinema-add-pl-btn"),
@@ -201,19 +199,6 @@ function el(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined && text !== null) node.textContent = text;
   return node;
-}
-
-function createStreamBadge(track) {
-  if (track.source === "youtube") {
-    return el("span", "stream-badge stream-badge-full", "YouTube · Penuh");
-  }
-  if (track.stream_kind === "full") {
-    return el("span", "stream-badge stream-badge-full", "Penuh");
-  }
-  if (track.fallback_preview) {
-    return el("span", "stream-badge stream-badge-preview", "Pratinjau 30 dtk");
-  }
-  return el("span", "stream-badge stream-badge-auto", "Penuh · Auto");
 }
 
 function hydrateStaticIcons() {
@@ -492,7 +477,6 @@ function buildTrackRow(track, index, trackList, options = {}) {
   } else {
     sub.appendChild(el("span", "", track.artist));
   }
-  sub.appendChild(createStreamBadge(track));
   main.append(titleBtn, sub);
   row.appendChild(main);
 
@@ -685,7 +669,7 @@ function buildReleaseCard(track, index, list) {
   );
 
   const foot = el("div", "release-foot");
-  foot.append(createStreamBadge(track), el("span", "track-duration", formatDuration(track.duration_sec)));
+  foot.append(el("span", "track-duration", formatDuration(track.duration_sec)));
 
   item.append(artBtn, info, foot);
   return item;
@@ -746,7 +730,6 @@ async function renderHomeView(signal) {
       const meta = el("p", "hero-meta");
       meta.append(
         el("span", "", data.featured.artist),
-        createStreamBadge(data.featured),
         el("span", "track-duration", formatDuration(data.featured.duration_sec))
       );
       copy.appendChild(meta);
@@ -1903,47 +1886,17 @@ function syncPlayerControls() {
     els.playerArt.alt = `Sampul ${track.title}`;
     els.playerTitle.textContent = track.title;
     els.playerArtist.textContent = resolving
-      ? `Menyiapkan audio penuh untuk ${track.artist}...`
+      ? `Menyiapkan audio untuk ${track.artist}...`
       : track.artist;
-
-    const isFull = track.stream_kind === "full";
-    els.playerBadge.hidden = false;
-    if (resolving) {
-      els.playerBadge.className = "stream-badge stream-badge-auto";
-      els.playerBadge.textContent = "Memuat...";
-    } else if (isFull) {
-      els.playerBadge.className = "stream-badge stream-badge-full";
-      els.playerBadge.textContent = "Penuh";
-    } else if (track.fallback_preview) {
-      els.playerBadge.className = "stream-badge stream-badge-preview";
-      els.playerBadge.textContent = "30 dtk";
-    } else {
-      els.playerBadge.className = "stream-badge stream-badge-auto";
-      els.playerBadge.textContent = "Auto";
-    }
 
     els.cinemaArt.src = art;
     els.cinemaArt.alt = `Sampul ${track.title}`;
     els.cinemaBackdropImg.src = art;
     els.cinemaTitle.textContent = track.title;
     els.cinemaArtist.textContent = resolving
-      ? "Menyiapkan audio penuh..."
+      ? "Menyiapkan audio..."
       : track.artist;
     els.cinemaAlbumContext.textContent = track.album || track.artist;
-    els.cinemaBadge.hidden = false;
-    if (resolving) {
-      els.cinemaBadge.className = "stream-badge stream-badge-auto";
-      els.cinemaBadge.textContent = "Menyiapkan audio penuh";
-    } else if (isFull) {
-      els.cinemaBadge.className = "stream-badge stream-badge-full";
-      els.cinemaBadge.textContent = "Lagu Penuh";
-    } else if (track.fallback_preview) {
-      els.cinemaBadge.className = "stream-badge stream-badge-preview";
-      els.cinemaBadge.textContent = "Pratinjau 30 detik";
-    } else {
-      els.cinemaBadge.className = "stream-badge stream-badge-auto";
-      els.cinemaBadge.textContent = "Penuh · Auto";
-    }
 
     const liked = store.isLiked(track.id);
     els.playerLikeBtn.setAttribute("aria-pressed", String(liked));
@@ -1956,13 +1909,11 @@ function syncPlayerControls() {
     els.playerArt.src = FALLBACK_COVER;
     els.playerTitle.textContent = "Belum ada lagu diputar";
     els.playerArtist.textContent = "Pilih lagu dari Beranda, Cari, atau Chart Terbaru";
-    els.playerBadge.hidden = true;
     els.cinemaArt.src = FALLBACK_COVER;
     els.cinemaBackdropImg.src = FALLBACK_COVER;
     els.cinemaTitle.textContent = "Belum ada lagu diputar";
     els.cinemaArtist.textContent = "";
     els.cinemaAlbumContext.textContent = "";
-    els.cinemaBadge.hidden = true;
     els.cinemaLikeBtn.setAttribute("aria-pressed", "false");
     setButtonIcon(els.cinemaLikeBtn, "heart", 18);
   }

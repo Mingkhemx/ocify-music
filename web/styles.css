@@ -890,34 +890,6 @@ select {
   padding: 0 14px;
 }
 
-.stream-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 2px 8px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  font-weight: 600;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-
-.stream-badge-full {
-  background: var(--status-full-bg);
-  color: var(--status-full);
-}
-
-.stream-badge-auto {
-  background: var(--surface-elevated);
-  color: var(--text);
-  border: 1px solid var(--border-ctrl);
-}
-
-.stream-badge-preview {
-  background: var(--surface-elevated);
-  color: var(--text-muted);
-  border: 1px solid var(--border-subtle);
-}
-
 /* 3D Tactile Release & Album Sleeves */
 .release-grid {
   display: grid;
@@ -2592,7 +2564,6 @@ select {
     gap: 10px;
   }
 
-  .player-bar .stream-badge,
   .player-like-btn,
   .player-bar .speed-pill-btn,
   .volume-group {
@@ -2700,10 +2671,6 @@ select {
     grid-template-columns: minmax(0, 1fr) auto;
     padding: 0 12px;
     gap: 10px;
-  }
-
-  .player-bar .stream-badge {
-    display: none;
   }
 
   .player-like-btn,
