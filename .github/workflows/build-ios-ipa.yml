@@ -76,6 +76,11 @@ jobs:
             exit 1
           fi
 
+          # Verify native Swift audio plugin and custom BridgeViewController are linked into the binary.
+          strings "$APP_PATH/App" | grep -q "OcifyNativeAudioPlugin" || { echo "ERROR: OcifyNativeAudioPlugin missing from binary"; exit 1; }
+          strings "$APP_PATH/App" | grep -q "OcifyBridgeViewController" || { echo "ERROR: OcifyBridgeViewController missing from binary"; exit 1; }
+          echo "Verified OcifyNativeAudioPlugin and OcifyBridgeViewController compiled into App binary."
+
           rm -rf Payload Ocify.ipa
           mkdir -p Payload
           cp -R "$APP_PATH" "Payload/Ocify.app"

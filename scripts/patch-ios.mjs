@@ -89,18 +89,20 @@ function patchNativeSwiftFiles() {
   let pbx = fs.readFileSync(pbxprojPath, "utf8");
 
   for (const file of swiftFiles) {
-    if (!pbx.includes(file.buildFileId)) {
-      const buildEntry = `\t\t${file.buildFileId} /* ${file.name} in Sources */ = {isa = PBXBuildFile; fileRef = ${file.fileRefId} /* ${file.name} */; };\n`;
-      const marker = "/* End PBXBuildFile section */";
-      if (!pbx.includes(marker)) throw new Error("Malformed project.pbxproj: missing PBXBuildFile end");
-      pbx = pbx.replace(marker, `${buildEntry}${marker}`);
-    }
-
-    if (!pbx.includes(file.fileRefId)) {
+    const refDecl = `${file.fileRefId} /* ${file.name} */ = {isa = PBXFileReference;`;
+    if (!pbx.includes(refDecl)) {
       const refEntry = `\t\t${file.fileRefId} /* ${file.name} */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ${file.name}; sourceTree = "<group>"; };\n`;
       const marker = "/* End PBXFileReference section */";
       if (!pbx.includes(marker)) throw new Error("Malformed project.pbxproj: missing PBXFileReference end");
       pbx = pbx.replace(marker, `${refEntry}${marker}`);
+    }
+
+    const buildDecl = `${file.buildFileId} /* ${file.name} in Sources */ = {isa = PBXBuildFile;`;
+    if (!pbx.includes(buildDecl)) {
+      const buildEntry = `\t\t${file.buildFileId} /* ${file.name} in Sources */ = {isa = PBXBuildFile; fileRef = ${file.fileRefId} /* ${file.name} */; };\n`;
+      const marker = "/* End PBXBuildFile section */";
+      if (!pbx.includes(marker)) throw new Error("Malformed project.pbxproj: missing PBXBuildFile end");
+      pbx = pbx.replace(marker, `${buildEntry}${marker}`);
     }
 
     const groupEntry = `\t\t\t\t${file.fileRefId} /* ${file.name} */,`;
