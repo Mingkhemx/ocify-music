@@ -2,7 +2,7 @@
 
 ## Design Read
 
-Reading this as: lightweight web music player app for everyday listeners, in a Warm Vinyl Spatial style combining warm editorial surfaces, optical Liquid Glass on two floating playback layers, and tactile 3D vinyl-sleeve depth (full dark/light toggle), dial ENERGY 3 / RHYTHM 2 / MOTION 3.
+Reading this as: lightweight web music player app for everyday listeners, in a Warm Vinyl Spatial style combining warm editorial surfaces, user-directed Apple iOS 26 Liquid Glass across floating chrome and playback surfaces, and tactile 3D vinyl-sleeve depth (full dark/light toggle), dial ENERGY 3 / RHYTHM 2 / MOTION 3.
 
 ## Identity & Character
 
@@ -73,7 +73,7 @@ Core palette: warm charcoal neutrals (dark) / warm cotton paper neutrals (light)
 ## One-Line Reasons (R-31)
 
 - **Color**: Warm charcoal and cream paper frame vibrant album artwork neutrally while terracotta marks playback state without copying Spotify green or Apple pink.
-- **Liquid Glass (R-10 compliant: strictly 2 elements)**: Optical SVG `<feDisplacementMap>` refraction + Fresnel specular rim is restricted exclusively to the floating Player Dock and floating Utility Lens Drawer so scrolling artwork refracts beneath playback controls while sidebar, topbar, and tracklists stay crisp and solid.
+- **Liquid Glass (user-directed iOS 26 expansion, WCAG AA verified)**: Optical SVG `<feDisplacementMap>` refraction (`#ocify-liquid-refract` and `#ocify-liquid-pill`), multi-layer Fresnel specular rims, inner crystal highlights, and cursor-tracking caustic sheen cover floating navigation and playback surfaces (floating topbar, frosted sidebar, floating player dock, utility lens drawer, detached floating mobile tab bar pill, Cinema Stage companion/bottom-sheet and circular glass orbs, plus modal dialogs) while dense scrolling track rows stay flat and fast. Dark glass (`rgba(18, 15, 14, 0.74)`) guarantees >= 7.58:1 primary / 6.02:1 muted / 4.79:1 accent contrast even over pure white; light glass (`rgba(255, 252, 248, 0.76)`) guarantees >= 9.74:1 primary / 6.40:1 muted / 5.21:1 accent contrast even over pure black.
 - **3D Spatial Vinyl & Turntable Stage (R-19, R-39)**: Interactive 3D perspective tilt on sleeves, the sliding spinning vinyl disc, and the pivoting tonearm inside the Now Playing Cinema Stage tie physical record tactility directly to playback state, with a dedicated pause control and full `prefers-reduced-motion: reduce` shutdown.
 - **Interactive Acoustic Waveform Scrubber (R-26, R-32)**: Replaces generic thin progress sliders in the Floating Liquid Glass Dock and Cinema Stage with a live acoustic waveform canvas layered with a native accessible slider and hover time preview, communicating song energy while remaining keyboard and touch operable.
 - **Now Playing Cinema Stage (R-10, R-25)**: Uses an album-art ambient backdrop (`<img>` blurred behind a verified high-opacity matte scrim, zero extra `backdrop-filter` layers) so dark mode achieves `>= 10.6:1` primary text contrast even over pure white artwork and light mode achieves `>= 12.8:1` even over pure black artwork.

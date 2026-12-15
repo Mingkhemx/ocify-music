@@ -14,9 +14,14 @@
   <svg class="svg-optical-defs" width="0" height="0" aria-hidden="true" focusable="false">
     <defs>
       <filter id="ocify-liquid-refract" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">
-        <feTurbulence type="fractalNoise" baseFrequency="0.011 0.016" numOctaves="2" seed="7" result="noise" />
-        <feGaussianBlur in="noise" stdDeviation="2.2" result="softNoise" />
-        <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="18" xChannelSelector="R" yChannelSelector="G" />
+        <feTurbulence type="fractalNoise" baseFrequency="0.008 0.012" numOctaves="2" seed="11" result="noise" />
+        <feGaussianBlur in="noise" stdDeviation="3" result="softNoise" />
+        <feDisplacementMap in="SourceGraphic" in2="softNoise" scale="16" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+      <filter id="ocify-liquid-pill" x="-6%" y="-6%" width="112%" height="112%" color-interpolation-filters="sRGB">
+        <feTurbulence type="fractalNoise" baseFrequency="0.013 0.020" numOctaves="2" seed="5" result="pillNoise" />
+        <feGaussianBlur in="pillNoise" stdDeviation="2.4" result="softPillNoise" />
+        <feDisplacementMap in="SourceGraphic" in2="softPillNoise" scale="10" xChannelSelector="R" yChannelSelector="G" />
       </filter>
     </defs>
   </svg>
@@ -25,7 +30,7 @@
   <div id="live-status" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
   <div class="app-shell" id="app-shell">
-    <aside class="sidebar" id="sidebar" aria-label="Navigasi samping">
+    <aside class="sidebar liquid-glass-sidebar" id="sidebar" aria-label="Navigasi samping">
       <div class="sidebar-top">
         <a href="#beranda" class="brand-link" aria-label="Ocify Beranda">
           <svg class="brand-mark" width="30" height="30" viewBox="0 0 32 32" fill="none" aria-hidden="true">
@@ -105,7 +110,8 @@
     </aside>
 
     <div class="content-column">
-      <header class="topbar">
+      <header class="topbar liquid-glass-bar" id="topbar">
+        <span class="liquid-sheen" aria-hidden="true"></span>
         <a href="#beranda" class="mobile-brand-link" aria-label="Ocify Beranda">
           <svg class="brand-mark" width="26" height="26" viewBox="0 0 32 32" fill="none" aria-hidden="true">
             <circle cx="16" cy="16" r="14.5" stroke="currentColor" stroke-width="1.6" />
@@ -286,7 +292,8 @@
     </div>
   </footer>
 
-  <nav class="mobile-bottom-nav" aria-label="Navigasi seluler">
+  <nav class="mobile-bottom-nav liquid-glass-nav" id="mobile-bottom-nav" aria-label="Navigasi seluler">
+    <span class="liquid-sheen" aria-hidden="true"></span>
     <a href="#beranda" class="mobile-nav-item" data-nav="home">
       <span class="nav-icon" data-icon="home" aria-hidden="true"></span>
       <span>Beranda</span>
@@ -305,7 +312,8 @@
     </a>
   </nav>
 
-  <dialog id="create-playlist-dialog" class="ocify-dialog" aria-modal="true" aria-labelledby="create-playlist-title">
+  <dialog id="create-playlist-dialog" class="ocify-dialog liquid-glass-panel" aria-modal="true" aria-labelledby="create-playlist-title">
+    <span class="liquid-sheen" aria-hidden="true"></span>
     <form id="create-playlist-form" class="dialog-body" novalidate>
       <div class="dialog-header">
         <h2 id="create-playlist-title">Buat Playlist Baru</h2>
@@ -330,7 +338,8 @@
     </form>
   </dialog>
 
-  <dialog id="add-to-playlist-dialog" class="ocify-dialog" aria-modal="true" aria-labelledby="add-to-playlist-title">
+  <dialog id="add-to-playlist-dialog" class="ocify-dialog liquid-glass-panel" aria-modal="true" aria-labelledby="add-to-playlist-title">
+    <span class="liquid-sheen" aria-hidden="true"></span>
     <div class="dialog-body">
       <div class="dialog-header">
         <h2 id="add-to-playlist-title">Tambahkan ke Playlist</h2>
@@ -355,7 +364,7 @@
       <header class="cinema-topbar">
         <button
           type="button"
-          class="icon-btn cinema-close-btn"
+          class="icon-btn cinema-close-btn liquid-glass-orb"
           data-close-dialog="now-playing-stage"
           aria-label="Tutup panggung pemutar"
           title="Tutup (Esc)"
@@ -364,7 +373,7 @@
           <span class="cinema-kicker">Panggung Pemutar Ocify</span>
           <span id="cinema-album-context" class="cinema-subcontext"></span>
         </div>
-        <button type="button" class="icon-btn" id="cinema-theme-btn" aria-label="Ganti tema terang atau gelap" aria-pressed="false"></button>
+        <button type="button" class="icon-btn liquid-glass-orb" id="cinema-theme-btn" aria-label="Ganti tema terang atau gelap" aria-pressed="false"></button>
       </header>
 
       <div class="cinema-grid">
@@ -431,15 +440,15 @@
           </div>
 
           <div class="cinema-mobile-dock" role="group" aria-label="Buka popup antrean, lirik, atau equalizer">
-            <button type="button" class="cinema-mobile-action" id="cinema-mobile-queue-btn" aria-expanded="false" aria-controls="cinema-companion">
+            <button type="button" class="cinema-mobile-action liquid-glass-pill" id="cinema-mobile-queue-btn" aria-expanded="false" aria-controls="cinema-companion">
               <span data-icon="queue" aria-hidden="true"></span>
               <span>Antrean</span>
             </button>
-            <button type="button" class="cinema-mobile-action" id="cinema-mobile-lyrics-btn" aria-expanded="false" aria-controls="cinema-companion">
+            <button type="button" class="cinema-mobile-action liquid-glass-pill" id="cinema-mobile-lyrics-btn" aria-expanded="false" aria-controls="cinema-companion">
               <span data-icon="lyrics" aria-hidden="true"></span>
               <span>Lirik</span>
             </button>
-            <button type="button" class="cinema-mobile-action" id="cinema-mobile-studio-btn" aria-expanded="false" aria-controls="cinema-companion">
+            <button type="button" class="cinema-mobile-action liquid-glass-pill" id="cinema-mobile-studio-btn" aria-expanded="false" aria-controls="cinema-companion">
               <span data-icon="eq" aria-hidden="true"></span>
               <span>Studio & EQ</span>
             </button>
@@ -448,7 +457,8 @@
 
         <div class="cinema-sheet-backdrop" id="cinema-sheet-backdrop" aria-hidden="true"></div>
 
-        <section id="cinema-companion" class="cinema-companion" aria-label="Antrean, lirik, dan studio visualizer">
+        <section id="cinema-companion" class="cinema-companion liquid-glass-panel" aria-label="Antrean, lirik, dan studio visualizer">
+          <span class="liquid-sheen" aria-hidden="true"></span>
           <div class="cinema-sheet-handle" aria-hidden="true"><span></span></div>
           <div class="cinema-companion-head">
             <div class="cinema-tabs" role="tablist" aria-label="Panel pendamping panggung">
@@ -456,7 +466,7 @@
               <button type="button" role="tab" id="cinema-tab-lyrics" aria-selected="false" aria-controls="cinema-panel-lyrics" tabindex="-1">Lirik</button>
               <button type="button" role="tab" id="cinema-tab-studio" aria-selected="false" aria-controls="cinema-panel-studio" tabindex="-1">Studio & EQ</button>
             </div>
-            <button type="button" class="icon-btn cinema-sheet-close-btn" id="cinema-sheet-close-btn" aria-label="Tutup popup panel"></button>
+            <button type="button" class="icon-btn cinema-sheet-close-btn liquid-glass-orb" id="cinema-sheet-close-btn" aria-label="Tutup popup panel"></button>
           </div>
 
           <div id="cinema-panel-queue" class="cinema-tab-panel" role="tabpanel" aria-labelledby="cinema-tab-queue">

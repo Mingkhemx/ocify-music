@@ -2961,6 +2961,11 @@ function init() {
   loadLyricsForCurrentTrack();
   attachLiquidSheen(playerBar);
   attachLiquidSheen(utilityDrawer);
+  attachLiquidSheen(document.getElementById("topbar"));
+  attachLiquidSheen(document.getElementById("cinema-companion"));
+  attachLiquidSheen(document.getElementById("mobile-bottom-nav"));
+  attachLiquidSheen(els.createPlaylistDialog);
+  attachLiquidSheen(els.addToPlaylistDialog);
   attach3DTilt(els.cinemaTurntableStage, els.cinemaVinylAssembly, 8);
   bindGlobalEvents();
   renderCurrentRoute();
