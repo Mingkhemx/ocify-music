@@ -8,8 +8,21 @@ const MAX_AVATAR_LEN = 520000;
 let schemaReadyPromise = null;
 
 function getDatabaseUrl() {
-  const raw = String(process.env.DATABASE_URL || "").trim();
-  return raw || null;
+  let raw = String(process.env.DATABASE_URL || "").trim();
+  if (!raw) return null;
+  // Tolerate pasted quotes, `psql '...'`, or `DATABASE_URL=...` prefixes in Vercel env settings.
+  const match = raw.match(/postgres(?:ql)?:\/\/[^\s'"]+/i);
+  if (match) {
+    raw = match[0];
+  } else {
+    raw = raw.replace(/^['"]+|['"]+$/g, "").trim();
+  }
+  try {
+    new URL(raw);
+    return raw;
+  } catch {
+    return null;
+  }
 }
 
 export function isDatabaseConfigured() {
