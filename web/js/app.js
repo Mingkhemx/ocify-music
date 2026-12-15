@@ -1095,88 +1095,23 @@ async function renderChartsView(region, genre, signal) {
   }
 }
 
-async function renderSearchView(query, scope, signal) {
-  uiState.searchScope = scope;
+async function renderSearchView(query, _scope, signal) {
+  uiState.searchScope = "all";
   els.topbarSearchInput.value = query;
   viewRoot.replaceChildren();
-
-  const header = el("div", "page-header");
-  const titleBox = el("div");
-  titleBox.append(
-    el("h1", "page-title", "Cari Musik"),
-    el("p", "page-subtitle", "Cari serentak di YouTube (DJ, remix, koplo, cover), Audius lagu penuh, Deezer, dan Apple Music.")
-  );
-  header.appendChild(titleBox);
-  viewRoot.appendChild(header);
-
-  const form = el("form", "search-page-form");
-  form.setAttribute("role", "search");
-  const field = el("div", "search-page-field");
-  const label = el("label", "", "Kata kunci lagu, DJ remix, artis, atau album");
-  label.htmlFor = "search-page-input";
-  const input = document.createElement("input");
-  input.type = "search";
-  input.id = "search-page-input";
-  input.value = query;
-  input.placeholder = "Contoh: DJ Viral TikTok, DJ Slow Bass, Hindia, Tulus, atau Phonk";
-  field.append(label, input);
-
-  const submit = el("button", "btn-primary", "Cari Musik");
-  submit.type = "submit";
-  form.append(field, submit);
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const val = input.value.trim();
-    if (!val) {
-      window.location.hash = "#cari";
-      return;
-    }
-    window.location.hash = `#cari?q=${encodeURIComponent(val)}&scope=${encodeURIComponent(scope)}`;
-  });
-  viewRoot.appendChild(form);
-
-  const scopeTabs = [
-    { id: "all", label: "Semua Sumber" },
-    { id: "youtube", label: "YouTube & DJ" },
-    { id: "full", label: "Lagu Penuh" },
-    { id: "mainstream", label: "Mainstream (Apple & Deezer)" },
-  ];
-  const scopeBar = el("div", "filter-bar");
-  scopeBar.setAttribute("role", "tablist");
-  scopeBar.setAttribute("aria-label", "Filter sumber pencarian");
-  scopeTabs.forEach((tab) => {
-    const btn = el("button", "filter-tab", tab.label);
-    btn.type = "button";
-    btn.setAttribute("role", "tab");
-    const active = tab.id === scope;
-    btn.setAttribute("aria-selected", String(active));
-    btn.tabIndex = active ? 0 : -1;
-    btn.addEventListener("click", () => {
-      uiState.searchScope = tab.id;
-      const qVal = input.value.trim() || query;
-      if (qVal) {
-        window.location.hash = `#cari?q=${encodeURIComponent(qVal)}&scope=${encodeURIComponent(tab.id)}`;
-      } else {
-        window.location.hash = `#cari?scope=${encodeURIComponent(tab.id)}`;
-      }
-    });
-    scopeBar.appendChild(btn);
-  });
-  wireTablistKeys(scopeBar);
-  viewRoot.appendChild(scopeBar);
 
   if (!query.trim()) {
     const promptSec = el("section");
     promptSec.append(
-      el("h2", "section-title", "Pencarian cepat menurut gaya musik"),
-      el("p", "section-note", "Pilih salah satu topik di bawah atau ketik nama artis di kolom pencarian.")
+      el("h1", "section-title", "Pencarian cepat menurut gaya musik"),
+      el("p", "section-note", "Pilih salah satu topik di bawah atau ketik judul lagu di bilah pencarian atas.")
     );
     const chips = el("div", "genre-chips");
     for (const topic of QUICK_SEARCH_TOPICS) {
       const btn = el("button", "genre-chip", topic);
       btn.type = "button";
       btn.addEventListener("click", () => {
-        window.location.hash = `#cari?q=${encodeURIComponent(topic)}&scope=${encodeURIComponent(scope)}`;
+        window.location.hash = `#cari?q=${encodeURIComponent(topic)}`;
       });
       chips.appendChild(btn);
     }
@@ -1186,13 +1121,13 @@ async function renderSearchView(query, scope, signal) {
   }
 
   const resultsSlot = el("div");
-  const loading = el("p", "muted-meta", `Mencari "${query}" di katalog musik...`);
+  const loading = el("p", "muted-meta", `Mencari "${query}"...`);
   loading.setAttribute("role", "status");
   resultsSlot.appendChild(loading);
   viewRoot.appendChild(resultsSlot);
 
   try {
-    const data = await api.search(query, scope, signal);
+    const data = await api.search(query, "all", signal);
     resultsSlot.replaceChildren();
 
     if (
@@ -1203,10 +1138,10 @@ async function renderSearchView(query, scope, signal) {
       resultsSlot.appendChild(
         renderEmpty(
           `Tidak ditemukan hasil untuk "${query}"`,
-          "Coba ejaan lain atau ubah filter ke Semua Sumber.",
-          "Cari di Semua Sumber",
+          "Coba kata kunci lain atau pilih topik musik populer.",
+          "Jelajahi Topik Musik",
           () => {
-            window.location.hash = `#cari?q=${encodeURIComponent(query)}&scope=all`;
+            window.location.hash = "#cari";
           }
         )
       );
@@ -1216,7 +1151,7 @@ async function renderSearchView(query, scope, signal) {
     if (data.tracks.length > 0) {
       const sec = el("section");
       const head = el("div", "section-head");
-      head.appendChild(el("h2", "section-title", `Lagu (${data.tracks.length})`));
+      head.appendChild(el("h1", "section-title", `Lagu (${data.tracks.length})`));
       const playAll = el("button", "btn-outline", "Putar Hasil");
       playAll.type = "button";
       playAll.addEventListener("click", () => {
