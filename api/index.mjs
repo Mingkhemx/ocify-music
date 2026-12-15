@@ -922,8 +922,15 @@ async function buildRecommendations({ artists, vibe, vibeQuery, excludeIds, seed
   };
 }
 
+function setCorsHeaders(res) {
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, Range");
+}
+
 function sendJson(res, status, data, cacheControl = null) {
   res.statusCode = status;
+  setCorsHeaders(res);
   res.setHeader("Content-Type", "application/json; charset=utf-8");
   if (cacheControl) {
     res.setHeader("Cache-Control", cacheControl);
@@ -941,6 +948,12 @@ function extractApiSubpath(req, parsedUrl) {
 }
 
 export default async function handler(req, res) {
+  if (req.method === "OPTIONS") {
+    res.statusCode = 204;
+    setCorsHeaders(res);
+    res.end();
+    return;
+  }
   const host = req.headers.host || "localhost";
   const parsedUrl = new URL(req.url || "/", `https://${host}`);
   const subpath = extractApiSubpath(req, parsedUrl);

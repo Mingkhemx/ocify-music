@@ -1,5 +1,38 @@
+const DEFAULT_NATIVE_API_BASE = "https://ocify-music.vercel.app";
+
+function isNativeAppContext() {
+  if (typeof window === "undefined") return false;
+  if (window.Capacitor && typeof window.Capacitor.isNativePlatform === "function") {
+    return Boolean(window.Capacitor.isNativePlatform());
+  }
+  const proto = window.location?.protocol || "";
+  return proto === "capacitor:" || proto === "ionic:" || proto === "file:";
+}
+
+function getApiBase() {
+  try {
+    const custom = window.localStorage?.getItem("ocify_api_base")?.trim();
+    if (custom && /^https?:\/\//i.test(custom)) {
+      return custom.replace(/\/+$/, "");
+    }
+  } catch {
+    // Ignore storage restriction.
+  }
+  return isNativeAppContext() ? DEFAULT_NATIVE_API_BASE : "";
+}
+
+function resolveUrl(url) {
+  if (!url) return "";
+  if (/^https?:\/\//i.test(url) || url.startsWith("data:") || url.startsWith("blob:")) {
+    return url;
+  }
+  const base = getApiBase();
+  if (!base) return url;
+  return url.startsWith("/") ? `${base}${url}` : `${base}/${url}`;
+}
+
 async function fetchJson(url, signal) {
-  const resp = await fetch(url, { signal });
+  const resp = await fetch(resolveUrl(url), { signal });
   if (!resp.ok) {
     let message = `Gagal memuat data (HTTP ${resp.status})`;
     try {
@@ -16,6 +49,9 @@ async function fetchJson(url, signal) {
 }
 
 export const api = {
+  getApiBase,
+  resolveUrl,
+
   getHome(signal) {
     return fetchJson("/api/home", signal);
   },

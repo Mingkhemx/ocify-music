@@ -1,0 +1,100 @@
+name: Build iOS IPA (Ocify)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "web/**"
+      - "capacitor.config.json"
+      - "scripts/patch-ios.mjs"
+      - "ios-assets/**"
+      - ".github/workflows/build-ios-ipa.yml"
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install Capacitor iOS toolchain
+        run: npm install --no-save @capacitor/core@7.2.0 @capacitor/cli@7.2.0 @capacitor/ios@7.2.0
+
+      - name: Generate Capacitor iOS project (SPM)
+        run: npx cap add ios --packagemanager SPM
+
+      - name: Patch native background audio, AppIcon, and LaunchScreen
+        run: node scripts/patch-ios.mjs
+
+      - name: Sync web bundle into iOS project
+        run: npx cap sync ios
+
+      - name: Build unsigned iOS app bundle for iPhone
+        run: |
+          set -euo pipefail
+          BUILD_DIR="${RUNNER_TEMP}/ocify-ios-build"
+          mkdir -p "$BUILD_DIR"
+
+          if [ -d "ios/App/App.xcworkspace" ]; then
+            TARGET_FLAG=(-workspace "ios/App/App.xcworkspace")
+          else
+            TARGET_FLAG=(-project "ios/App/App.xcodeproj")
+          fi
+
+          xcodebuild -resolvePackageDependencies "${TARGET_FLAG[@]}" -scheme App
+          xcodebuild build \
+            "${TARGET_FLAG[@]}" \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination "generic/platform=iOS" \
+            CONFIGURATION_BUILD_DIR="$BUILD_DIR" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES \
+            ONLY_ACTIVE_ARCH=NO
+
+          APP_PATH=$(find "$BUILD_DIR" -maxdepth 2 -name "*.app" | head -n 1)
+          if [ -z "$APP_PATH" ]; then
+            echo "ERROR: No .app bundle found in $BUILD_DIR"
+            ls -la "$BUILD_DIR"
+            exit 1
+          fi
+
+          rm -rf Payload Ocify.ipa
+          mkdir -p Payload
+          cp -R "$APP_PATH" "Payload/Ocify.app"
+          zip -r -y Ocify.ipa Payload
+          ls -lh Ocify.ipa
+
+      - name: Upload Ocify.ipa build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Ocify-iOS-IPA
+          path: Ocify.ipa
+          retention-days: 90
+
+      - name: Publish direct-download Ocify.ipa release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="ios-latest"
+          NOTES="Ocify Music iOS IPA (unsigned / sideload-ready untuk SideStore, AltStore, Sideloadly, atau Xcode). Dibangun otomatis dari commit ${GITHUB_SHA::7} dengan Liquid Glass Splash Screen, Apple Music floating bar, dan native UIBackgroundModes=audio + AVAudioSession playback."
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" Ocify.ipa --clobber
+            gh release edit "$TAG" --notes "$NOTES" --title "Ocify Music iOS (Latest IPA)"
+          else
+            gh release create "$TAG" Ocify.ipa \
+              --title "Ocify Music iOS (Latest IPA)" \
+              --notes "$NOTES"
+          fi

@@ -271,7 +271,7 @@ class AudioEngine extends EventTarget {
               track.audio_url = track.preview_url;
               track.stream_kind = "preview";
               track.fallback_preview = true;
-              this.audio.src = track.preview_url;
+              this.audio.src = api.resolveUrl(track.preview_url);
               this.audio.load();
               this.play();
               this.emit("track", { track });
@@ -556,7 +556,7 @@ class AudioEngine extends EventTarget {
     }
 
     this.mode = "audio";
-    this.audio.src = track.audio_url;
+    this.audio.src = api.resolveUrl(track.audio_url);
     this.audio.playbackRate = this.playbackRate;
     this.audio.load();
     this.updateMediaSession(track);
@@ -772,7 +772,7 @@ class AudioEngine extends EventTarget {
     track.audio_url = track.preview_url;
     track.stream_kind = "preview";
     track.fallback_preview = true;
-    this.audio.src = track.preview_url;
+    this.audio.src = api.resolveUrl(track.preview_url);
     this.audio.playbackRate = this.playbackRate;
     this.audio.load();
     this.play();

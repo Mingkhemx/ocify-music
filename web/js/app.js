@@ -257,6 +257,8 @@ function applyTheme() {
   const isLight = store.state.theme === "light";
   document.documentElement.dataset.theme = isLight ? "light" : "dark";
   els.themeToggle.setAttribute("aria-pressed", String(isLight));
+  const metaTheme = document.getElementById("meta-theme-color");
+  if (metaTheme) metaTheme.setAttribute("content", isLight ? "#F7F3ED" : "#131110");
   els.mobileThemeBtn.setAttribute("aria-pressed", String(isLight));
   els.cinemaThemeBtn.setAttribute("aria-pressed", String(isLight));
   els.themeToggleLabel.textContent = isLight ? "Mode Gelap" : "Mode Terang";
@@ -1787,20 +1789,23 @@ function renderCurrentRoute() {
   updateNavActiveState(route.name);
 
   if (route.name === "home") {
-    renderHomeView(signal);
+    return renderHomeView(signal);
   } else if (route.name === "charts") {
-    renderChartsView(route.region, route.genre, signal);
+    return renderChartsView(route.region, route.genre, signal);
   } else if (route.name === "search") {
-    renderSearchView(route.query, route.scope, signal);
+    return renderSearchView(route.query, route.scope, signal);
   } else if (route.name === "library") {
     renderLibraryView(route.tab);
+    return Promise.resolve();
   } else if (route.name === "playlist") {
     renderPlaylistDetailView(route.id);
+    return Promise.resolve();
   } else if (route.name === "album") {
-    renderAlbumView(route.source, route.id, signal);
+    return renderAlbumView(route.source, route.id, signal);
   } else if (route.name === "artist") {
-    renderArtistView(route.id, signal);
+    return renderArtistView(route.id, signal);
   }
+  return Promise.resolve();
 }
 
 const waveformFreqScratch = new Uint8Array(64);
@@ -3316,6 +3321,37 @@ function bindGlobalEvents() {
   }
 }
 
+function scheduleSplashDismiss(initialRoutePromise) {
+  const splash = document.getElementById("ocify-splash");
+  if (!splash) return;
+  const startedAt = performance.now();
+  const minShowMs = prefersReducedMotion() ? 160 : 1150;
+  const maxWaitMs = prefersReducedMotion() ? 400 : 2400;
+  let dismissed = false;
+
+  const dismiss = () => {
+    if (dismissed) return;
+    dismissed = true;
+    splash.classList.add("is-exiting");
+    window.setTimeout(() => {
+      splash.remove();
+      syncAllLiquidIndicators(true);
+    }, prefersReducedMotion() ? 40 : 540);
+  };
+
+  splash.addEventListener("click", () => {
+    if (performance.now() - startedAt > 360) dismiss();
+  });
+
+  const routeReady = Promise.resolve(initialRoutePromise).catch(() => {});
+  const maxTimer = new Promise((resolve) => window.setTimeout(resolve, maxWaitMs));
+  Promise.race([routeReady, maxTimer]).then(() => {
+    const elapsed = performance.now() - startedAt;
+    const wait = Math.max(0, minShowMs - elapsed);
+    window.setTimeout(dismiss, wait);
+  });
+}
+
 function init() {
   hydrateStaticIcons();
   applyTheme();
@@ -3335,8 +3371,9 @@ function init() {
   attachLiquidSheen(els.addToPlaylistDialog);
   attach3DTilt(els.cinemaTurntableStage, els.cinemaVinylAssembly, 8);
   bindGlobalEvents();
-  renderCurrentRoute();
+  const initialPromise = renderCurrentRoute();
   requestAnimationFrame(() => syncAllLiquidIndicators(true));
+  scheduleSplashDismiss(initialPromise);
 }
 
 init();

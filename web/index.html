@@ -2,17 +2,58 @@
 <html lang="id" data-theme="dark">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Ocify: Pemutar Musik Web Ringan</title>
   <meta name="description" content="Pemutar musik web ringan bertenaga Rust dengan streaming lagu penuh, chart Indonesia dan global terbaru, lirik sinkron, serta equalizer 5-band.">
+  <meta name="theme-color" content="#131110" id="meta-theme-color">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Ocify">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" href="/favicon.png">
   <link rel="apple-touch-icon" href="/logo.png">
+  <script>
+    try {
+      var t = localStorage.getItem("ocify_theme");
+      if (t === "light" || t === "dark") {
+        document.documentElement.setAttribute("data-theme", t);
+        var m = document.getElementById("meta-theme-color");
+        if (m) m.setAttribute("content", t === "light" ? "#F7F3ED" : "#131110");
+      }
+    } catch (e) {}
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600;9..144,700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap">
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <div id="ocify-splash" class="ocify-splash" role="status" aria-label="Memuat Ocify Music">
+    <div class="splash-aura" aria-hidden="true"></div>
+    <div class="splash-stage">
+      <div class="splash-emblem-wrap" aria-hidden="true">
+        <span class="splash-ring splash-ring-1"></span>
+        <span class="splash-ring splash-ring-2"></span>
+        <span class="splash-ring splash-ring-3"></span>
+        <span class="splash-orbit"></span>
+        <div class="splash-emblem liquid-glass-orb">
+          <img src="/logo.png" alt="" width="76" height="76" class="splash-logo" decoding="async">
+        </div>
+      </div>
+      <div class="splash-copy">
+        <span class="splash-wordmark">Ocify</span>
+        <span class="splash-tagline">Ruang Musik Anda</span>
+      </div>
+      <div class="splash-wave" aria-hidden="true">
+        <i></i><i></i><i></i><i></i><i></i>
+      </div>
+      <div class="splash-loader" aria-hidden="true">
+        <span class="splash-loader-fill"></span>
+      </div>
+    </div>
+  </div>
+
   <svg class="svg-optical-defs" width="0" height="0" aria-hidden="true" focusable="false">
     <defs>
       <filter id="ocify-liquid-refract" x="-8%" y="-8%" width="116%" height="116%" color-interpolation-filters="sRGB">

@@ -1,0 +1,12 @@
+{
+  "appId": "com.ocify.music",
+  "appName": "Ocify",
+  "webDir": "web",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#131110",
+    "allowsLinkPreview": false,
+    "preferredContentMode": "mobile",
+    "scrollEnabled": true
+  }
+}

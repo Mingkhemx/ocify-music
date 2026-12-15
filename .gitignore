@@ -4,4 +4,7 @@ target/
 .cargo/config.toml
 .vercel/
 node_modules/
+ios/
+Payload/
+*.ipa
 *.log
