@@ -2213,10 +2213,41 @@ select {
   gap: 16px;
 }
 
-.cinema-close-btn {
+.cinema-close-btn,
+#cinema-theme-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-round);
+  border: 1px solid var(--cinema-border);
+  background: var(--cinema-panel-bg);
   color: var(--cinema-text);
-  border-color: var(--cinema-border);
-  padding: 0 14px;
+  transition: background var(--transition-fast), border-color var(--transition-fast), color var(--transition-fast), transform var(--transition-fast);
+}
+
+.cinema-close-btn svg {
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.cinema-close-btn:hover {
+  background: var(--surface-elevated);
+  border-color: var(--accent-text);
+  color: var(--cinema-accent);
+  transform: scale(1.06);
+}
+
+.cinema-close-btn:hover svg {
+  transform: rotate(90deg);
+}
+
+.cinema-close-btn:active,
+#cinema-theme-btn:active {
+  transform: scale(0.94);
+}
+
+#cinema-theme-btn:hover {
+  background: var(--surface-elevated);
+  border-color: var(--border-ctrl);
+  transform: scale(1.06);
 }
 
 .cinema-context {
