@@ -51,7 +51,8 @@
 
       <nav class="primary-nav" aria-label="Navigasi utama">
         <span class="nav-group-label">Dengarkan</span>
-        <ul class="nav-list">
+        <ul class="nav-list" id="primary-nav-list">
+          <li class="sidebar-nav-indicator" id="sidebar-nav-indicator" aria-hidden="true"></li>
           <li>
             <a href="#beranda" class="nav-item" data-nav="home">
               <span class="nav-icon" data-icon="home" aria-hidden="true"></span>
@@ -162,7 +163,8 @@
     <aside class="utility-drawer liquid-glass-lens" id="utility-drawer" aria-label="Lirik, antrean, dan equalizer" hidden>
       <span class="liquid-sheen" aria-hidden="true"></span>
       <div class="drawer-header">
-        <div class="drawer-tabs" role="tablist" aria-label="Panel pemutaran">
+        <div class="drawer-tabs" id="drawer-tabs" role="tablist" aria-label="Panel pemutaran">
+          <span class="seg-liquid-indicator" id="drawer-tab-indicator" aria-hidden="true"></span>
           <button type="button" role="tab" id="tab-lyrics" aria-selected="true" aria-controls="panel-lyrics" tabindex="0">Lirik</button>
           <button type="button" role="tab" id="tab-queue" aria-selected="false" aria-controls="panel-queue" tabindex="-1">Antrean</button>
           <button type="button" role="tab" id="tab-eq" aria-selected="false" aria-controls="panel-eq" tabindex="-1">Equalizer</button>
@@ -293,6 +295,7 @@
   <nav class="mobile-bottom-nav" id="mobile-bottom-nav" aria-label="Navigasi seluler">
     <div class="mobile-tab-pill liquid-glass-nav" id="mobile-tab-pill">
       <span class="liquid-sheen" aria-hidden="true"></span>
+      <span class="nav-liquid-indicator" id="mobile-nav-indicator" aria-hidden="true"></span>
       <a href="#beranda" class="mobile-nav-item" data-nav="home" data-pill-primary="true">
         <span class="nav-icon" data-icon="home" aria-hidden="true"></span>
         <span class="mobile-nav-label">Beranda</span>
@@ -457,7 +460,8 @@
           <span class="liquid-sheen" aria-hidden="true"></span>
           <div class="cinema-sheet-handle" aria-hidden="true"><span></span></div>
           <div class="cinema-companion-head">
-            <div class="cinema-tabs" role="tablist" aria-label="Panel pendamping panggung">
+            <div class="cinema-tabs" id="cinema-tabs" role="tablist" aria-label="Panel pendamping panggung">
+              <span class="seg-liquid-indicator" id="cinema-tab-indicator" aria-hidden="true"></span>
               <button type="button" role="tab" id="cinema-tab-queue" aria-selected="true" aria-controls="cinema-panel-queue" tabindex="0">Antrean</button>
               <button type="button" role="tab" id="cinema-tab-lyrics" aria-selected="false" aria-controls="cinema-panel-lyrics" tabindex="-1">Lirik</button>
               <button type="button" role="tab" id="cinema-tab-studio" aria-selected="false" aria-controls="cinema-panel-studio" tabindex="-1">Studio & EQ</button>
