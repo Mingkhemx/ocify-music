@@ -1913,9 +1913,18 @@ function setVizMode(mode) {
   }
 }
 
+function formatCinemaContext(track) {
+  const raw = (track?.album || "").trim();
+  const generic = new Set(["youtube music", "youtube", "audius", "single"]);
+  if (raw && !generic.has(raw.toLowerCase())) {
+    return raw;
+  }
+  return "Ocify Music";
+}
+
 function openCinemaStage(tabName) {
   if (!audioEngine.currentTrack) {
-    announce("Pilih lagu terlebih dahulu untuk membuka panggung pemutar.");
+    announce("Pilih lagu terlebih dahulu untuk membuka pemutar.");
     return;
   }
   if (uiState.drawerOpen) {
@@ -2000,7 +2009,7 @@ function syncPlayerControls() {
     els.cinemaArtist.textContent = resolving
       ? "Menyiapkan audio..."
       : track.artist;
-    els.cinemaAlbumContext.textContent = track.album || track.artist;
+    els.cinemaAlbumContext.textContent = formatCinemaContext(track);
 
     const liked = store.isLiked(track.id);
     els.playerLikeBtn.setAttribute("aria-pressed", String(liked));

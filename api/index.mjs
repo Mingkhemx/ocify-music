@@ -120,13 +120,13 @@ async function searchYoutubeTracks(query, limit = 20) {
       const artist =
         collectRuns(v.ownerText?.runs) ||
         collectRuns(v.longBylineText?.runs) ||
-        "YouTube Music";
+        "Ocify Audio";
       tracks.push({
         id: `yt:${v.videoId}`,
         title,
         artist,
         artist_id: null,
-        album: "YouTube Music",
+        album: "",
         album_id: null,
         artwork: `https://i.ytimg.com/vi/${v.videoId}/mqdefault.jpg`,
         audio_url: `/api/stream/yt/${encodeURIComponent(v.videoId)}`,

@@ -219,7 +219,7 @@ fn parse_video_renderer(video: &Value, rank_num: usize) -> Option<Track> {
     let title = collect_runs(video.pointer("/title/runs"))?;
     let artist = collect_runs(video.pointer("/ownerText/runs"))
         .or_else(|| collect_runs(video.pointer("/longBylineText/runs")))
-        .unwrap_or_else(|| String::from("YouTube Music"));
+        .unwrap_or_else(|| String::from("Ocify Audio"));
 
     // Use 16:9 mqdefault thumbnails so square cards stay edge-to-edge without black letterbox bars.
     let artwork = format!("https://i.ytimg.com/vi/{video_id}/mqdefault.jpg");
@@ -229,7 +229,7 @@ fn parse_video_renderer(video: &Value, rank_num: usize) -> Option<Track> {
         title,
         artist,
         artist_id: None,
-        album: String::from("YouTube Music"),
+        album: String::new(),
         album_id: None,
         artwork,
         audio_url: format!("/api/stream/yt/{video_id}"),
