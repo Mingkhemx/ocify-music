@@ -8,7 +8,7 @@ Reading this as: lightweight web music player app for everyday listeners, in a W
 
 - **Product**: Ocify, a lightweight web music player backed by a Rust (`axum`) server aggregating live charts, full-length streaming tracks, local `yt-dlp` full-audio resolution, and synced lyrics.
 - **Visual Language**: Warm Vinyl Spatial. Matte warm record-shop editorial surfaces anchor dense scannable tracklists while two floating optical Liquid Glass surfaces (the detached player dock and the utility lens drawer) refract scrolling album artwork cleanly above the stage.
-- **Logo (approved under R-23)**: Wordmark `Ocify` paired with a minimal concentric vinyl disc mark in inline SVG.
+- **Logo (user-supplied brand asset)**: Wordmark `Ocify` paired with the user's circular orange music-note emblem (`logo/logo.png`, optimized to `web/logo.png` and `web/favicon.png`).
 - **Navigation (approved under R-23)**: `Beranda`, `Cari`, `Chart Terbaru`, `Koleksi`.
 - **Identity Motif**: Tactile 3D vinyl record sleeve with a sliding concentric-groove disc that extends and spins during playback, paired with optical specular rim highlights on floating playback layers.
 
