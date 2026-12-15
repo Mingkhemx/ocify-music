@@ -33,6 +33,22 @@ const IS_IOS =
   (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1));
 
+function getNativeAudioPlugin() {
+  try {
+    const cap = window.Capacitor;
+    if (!cap || typeof cap.isNativePlatform !== "function" || !cap.isNativePlatform()) {
+      return null;
+    }
+    const plugin = cap.Plugins && cap.Plugins.OcifyNativeAudio;
+    if (plugin && typeof plugin.playTrack === "function") {
+      return plugin;
+    }
+  } catch {
+    // Ignore non-native environment access errors.
+  }
+  return null;
+}
+
 function resolveKey(track) {
   if (track.source === "youtube" || (track.id && track.id.startsWith("yt:"))) {
     return `yt:${track.id.replace(/^yt:/, "")}`;
@@ -136,6 +152,13 @@ class AudioEngine extends EventTarget {
     this.ytVideoId = "";
     this.ytPollTimer = 0;
 
+    this.nativePlugin = getNativeAudioPlugin();
+    this.nativeBound = false;
+    this.nativePlaying = false;
+    this.nativeBuffering = false;
+    this.nativeTime = 0;
+    this.nativeDuration = 0;
+
     this.ctx = null;
     this.filters = [];
     this.compressor = null;
@@ -144,7 +167,170 @@ class AudioEngine extends EventTarget {
     this.eqConnected = false;
 
     this.bindAudioEvents();
-    this.prewarmYoutubeApi();
+    this.bindNativeEvents();
+    if (!this.hasNativeAudio) {
+      this.prewarmYoutubeApi();
+    }
+  }
+
+  get hasNativeAudio() {
+    if (!this.nativePlugin) {
+      this.nativePlugin = getNativeAudioPlugin();
+      if (this.nativePlugin && !this.nativeBound) {
+        this.bindNativeEvents();
+      }
+    }
+    return Boolean(this.nativePlugin);
+  }
+
+  serializeTrackForNative(track) {
+    const ytId = track.embed_video_id || extractYoutubeId(track);
+    return {
+      id: String(track.id || ""),
+      title: String(track.title || "Tanpa Judul"),
+      artist: String(track.artist || "Ocify Music"),
+      album: String(track.album || "Ocify Music"),
+      artwork: String(track.artwork || ""),
+      audioUrl: track.audio_url ? api.resolveUrl(track.audio_url) : "",
+      previewUrl: track.preview_url ? api.resolveUrl(track.preview_url) : "",
+      videoId: String(ytId || ""),
+      streamKind: String(track.stream_kind || "full"),
+      durationSec: Number(track.duration_sec) || 0,
+    };
+  }
+
+  syncNativeQueue() {
+    if (!this.hasNativeAudio || !this.nativePlugin) return;
+    try {
+      this.nativePlugin.updateQueue({
+        queue: this.queue.map((t) => this.serializeTrackForNative(t)),
+        index: this.currentIndex,
+        repeatMode: store.state.repeat || "off",
+        shuffle: Boolean(store.state.shuffle),
+      });
+    } catch {
+      // Ignore native bridge sync errors while backgrounded.
+    }
+  }
+
+  reconcileNativeState(data) {
+    if (!data || typeof data !== "object") return;
+    if (typeof data.index === "number" && data.index >= 0 && data.index < this.queue.length) {
+      const changed = data.index !== this.currentIndex;
+      this.currentIndex = data.index;
+      if (changed) {
+        this.recordedCurrentPlay = false;
+        this.emit("track", { track: this.currentTrack });
+        this.emit("queue");
+      }
+    }
+    if (typeof data.playing === "boolean") {
+      this.nativePlaying = data.playing;
+    }
+    if (typeof data.buffering === "boolean") {
+      this.nativeBuffering = data.buffering;
+      this.buffering = data.buffering;
+    }
+    if (typeof data.currentTime === "number" && Number.isFinite(data.currentTime)) {
+      this.nativeTime = Math.max(0, data.currentTime);
+    }
+    if (typeof data.duration === "number" && Number.isFinite(data.duration) && data.duration > 0) {
+      this.nativeDuration = data.duration;
+      if (this.currentTrack) {
+        this.currentTrack.duration_sec = Math.round(data.duration);
+      }
+    }
+    if (typeof data.streamKind === "string" && this.currentTrack) {
+      this.currentTrack.stream_kind = data.streamKind;
+      this.currentTrack.fallback_preview = data.streamKind === "preview";
+    }
+    if (this.nativePlaying && this.currentTrack && !this.recordedCurrentPlay) {
+      this.recordedCurrentPlay = true;
+      store.recordPlay(this.currentTrack);
+    }
+  }
+
+  bindNativeEvents() {
+    if (!this.nativePlugin || this.nativeBound) return;
+    this.nativeBound = true;
+    try {
+      this.nativePlugin.addListener("state", (data) => {
+        if (this.mode !== "native") return;
+        this.reconcileNativeState(data);
+        this.emit("state");
+        this.emit("time");
+      });
+
+      this.nativePlugin.addListener("time", (data) => {
+        if (this.mode !== "native" || !data) return;
+        if (typeof data.currentTime === "number" && Number.isFinite(data.currentTime)) {
+          this.nativeTime = Math.max(0, data.currentTime);
+        }
+        if (typeof data.duration === "number" && Number.isFinite(data.duration) && data.duration > 0) {
+          this.nativeDuration = data.duration;
+          if (this.currentTrack) {
+            this.currentTrack.duration_sec = Math.round(data.duration);
+          }
+        }
+        this.emit("time");
+      });
+
+      this.nativePlugin.addListener("trackChanged", (data) => {
+        if (this.mode !== "native" || !data) return;
+        if (typeof data.index === "number" && data.index >= 0 && data.index < this.queue.length) {
+          const prevIdx = this.currentIndex;
+          this.currentIndex = data.index;
+          if (prevIdx !== data.index) {
+            this.recordedCurrentPlay = false;
+            this.nativeTime = 0;
+          }
+        }
+        if (typeof data.durationSec === "number" && data.durationSec > 0) {
+          this.nativeDuration = data.durationSec;
+          if (this.currentTrack) {
+            this.currentTrack.duration_sec = Math.round(data.durationSec);
+          }
+        }
+        if (typeof data.streamKind === "string" && this.currentTrack) {
+          this.currentTrack.stream_kind = data.streamKind;
+          this.currentTrack.fallback_preview = data.streamKind === "preview";
+        }
+        this.emit("track", { track: this.currentTrack });
+        this.emit("queue");
+        this.emit("state");
+      });
+
+      this.nativePlugin.addListener("error", (data) => {
+        if (this.mode !== "native") return;
+        this.nativePlaying = false;
+        this.nativeBuffering = false;
+        this.buffering = false;
+        this.wantPlay = false;
+        this.emit("state");
+        if (data && data.message) {
+          this.emit("error", { message: data.message });
+        }
+      });
+
+      const syncOnResume = () => {
+        if (document.visibilityState === "visible" && this.mode === "native" && this.nativePlugin) {
+          this.nativePlugin
+            .getState()
+            .then((state) => {
+              this.reconcileNativeState(state);
+              this.emit("track", { track: this.currentTrack });
+              this.emit("state");
+              this.emit("time");
+              this.emit("queue");
+            })
+            .catch(() => {});
+        }
+      };
+      document.addEventListener("visibilitychange", syncOnResume);
+      window.addEventListener("pageshow", syncOnResume);
+    } catch {
+      this.nativeBound = false;
+    }
   }
 
   prewarmYoutubeApi() {
@@ -165,6 +351,7 @@ class AudioEngine extends EventTarget {
   }
 
   prepareGestureUnlock() {
+    if (this.hasNativeAudio) return;
     if (!IS_IOS) {
       this.ensureWebAudio();
     }
@@ -724,6 +911,7 @@ class AudioEngine extends EventTarget {
   }
 
   get isPlaying() {
+    if (this.mode === "native") return this.nativePlaying;
     if (this.mode === "embed") return this.ytPlaying;
     return (
       this.audio.src !== SILENT_UNLOCK_WAV &&
@@ -734,11 +922,13 @@ class AudioEngine extends EventTarget {
   }
 
   get isPaused() {
+    if (this.mode === "native") return !this.nativePlaying;
     if (this.mode === "embed") return !this.ytPlaying;
     return this.audio.paused || this.audio.src === SILENT_UNLOCK_WAV;
   }
 
   get currentTime() {
+    if (this.mode === "native") return this.nativeTime || 0;
     if (this.mode === "embed" && this.ytPlayer && this.ytReady) {
       try {
         return Number(this.ytPlayer.getCurrentTime()) || 0;
@@ -750,6 +940,12 @@ class AudioEngine extends EventTarget {
   }
 
   get duration() {
+    if (this.mode === "native") {
+      if (Number.isFinite(this.nativeDuration) && this.nativeDuration > 0) {
+        return this.nativeDuration;
+      }
+      return this.currentTrack ? this.currentTrack.duration_sec || 0 : 0;
+    }
     if (this.mode === "embed" && this.ytPlayer && this.ytReady) {
       try {
         const d = Number(this.ytPlayer.getDuration());
@@ -792,6 +988,8 @@ class AudioEngine extends EventTarget {
     if (this.currentIndex === -1) {
       this.currentIndex = 0;
       this.loadCurrent(false);
+    } else if (this.hasNativeAudio) {
+      this.syncNativeQueue();
     }
     this.emit("queue");
   }
@@ -812,7 +1010,14 @@ class AudioEngine extends EventTarget {
       this.loadToken += 1;
       this.cancelResolve();
       this.stopYoutubeEmbed();
-      this.mode = "audio";
+      if (this.hasNativeAudio && this.nativePlugin) {
+        this.nativePlugin.stop().catch(() => {});
+        this.nativePlaying = false;
+        this.nativeBuffering = false;
+        this.nativeTime = 0;
+        this.nativeDuration = 0;
+      }
+      this.mode = this.hasNativeAudio ? "native" : "audio";
       this.wantPlay = false;
       this.buffering = false;
       this.audio.pause();
@@ -825,9 +1030,12 @@ class AudioEngine extends EventTarget {
     }
     if (index < this.currentIndex) {
       this.currentIndex -= 1;
+      if (this.hasNativeAudio) this.syncNativeQueue();
     } else if (removingCurrent) {
       this.currentIndex = Math.min(index, this.queue.length - 1);
       this.loadCurrent(true);
+    } else if (this.hasNativeAudio) {
+      this.syncNativeQueue();
     }
     this.emit("queue");
   }
@@ -844,6 +1052,7 @@ class AudioEngine extends EventTarget {
     } else if (index > this.currentIndex && target <= this.currentIndex) {
       this.currentIndex += 1;
     }
+    if (this.hasNativeAudio) this.syncNativeQueue();
     this.emit("queue");
   }
 
@@ -851,7 +1060,14 @@ class AudioEngine extends EventTarget {
     this.loadToken += 1;
     this.cancelResolve();
     this.stopYoutubeEmbed();
-    this.mode = "audio";
+    if (this.hasNativeAudio && this.nativePlugin) {
+      this.nativePlugin.stop().catch(() => {});
+      this.nativePlaying = false;
+      this.nativeBuffering = false;
+      this.nativeTime = 0;
+      this.nativeDuration = 0;
+    }
+    this.mode = this.hasNativeAudio ? "native" : "audio";
     this.wantPlay = false;
     this.buffering = false;
     this.audio.pause();
@@ -908,6 +1124,35 @@ class AudioEngine extends EventTarget {
     this.wantPlay = Boolean(autoplay);
     this.buffering = Boolean(autoplay);
     this.audioRetryCount = 0;
+
+    if (this.hasNativeAudio && this.nativePlugin) {
+      this.mode = "native";
+      this.nativePlaying = false;
+      this.nativeBuffering = Boolean(autoplay);
+      this.nativeTime = 0;
+      this.nativeDuration = track.duration_sec || 0;
+      this.emit("track", { track });
+      this.emit("state");
+      this.emit("time");
+      try {
+        await this.nativePlugin.playTrack({
+          queue: this.queue.map((t) => this.serializeTrackForNative(t)),
+          index: this.currentIndex,
+          repeatMode: store.state.repeat || "off",
+          shuffle: Boolean(store.state.shuffle),
+          volume: this.muted ? 0 : this.audio.volume,
+          apiBaseUrl: window.location.origin,
+          autoplay: Boolean(autoplay),
+        });
+      } catch {
+        if (token !== this.loadToken) return;
+        this.nativeBuffering = false;
+        this.buffering = false;
+        this.wantPlay = false;
+        this.emit("state");
+      }
+      return;
+    }
 
     const ytId = extractYoutubeId(track);
 
@@ -1025,6 +1270,17 @@ class AudioEngine extends EventTarget {
   play() {
     const track = this.currentTrack;
     if (!track || this.resolving) return;
+    if (this.hasNativeAudio && this.nativePlugin) {
+      this.mode = "native";
+      this.wantPlay = true;
+      this.nativeBuffering = !this.nativePlaying;
+      this.buffering = this.nativeBuffering;
+      this.emit("state");
+      this.nativePlugin.play().catch(() => {
+        this.loadCurrent(true);
+      });
+      return;
+    }
     this.prepareGestureUnlock();
     this.wantPlay = true;
 
@@ -1095,6 +1351,13 @@ class AudioEngine extends EventTarget {
     this.wantPlay = false;
     this.buffering = false;
     this.clearWatchdogs();
+    if (this.mode === "native" && this.nativePlugin) {
+      this.nativePlaying = false;
+      this.nativeBuffering = false;
+      this.nativePlugin.pause().catch(() => {});
+      this.emit("state");
+      return;
+    }
     if (this.mode === "embed") {
       if (this.ytPlayer && this.ytReady) {
         try {
@@ -1125,6 +1388,12 @@ class AudioEngine extends EventTarget {
     const dur = this.duration;
     if (!Number.isFinite(dur) || dur <= 0) return;
     const clamped = Math.max(0, Math.min(dur, seconds));
+    if (this.mode === "native" && this.nativePlugin) {
+      this.nativeTime = clamped;
+      this.emit("time");
+      this.nativePlugin.seek({ seconds: clamped }).catch(() => {});
+      return;
+    }
     if (this.mode === "embed" && this.ytPlayer && this.ytReady) {
       this.ytPlayer.seekTo(clamped, true);
       this.emit("time");
@@ -1141,6 +1410,10 @@ class AudioEngine extends EventTarget {
 
   next() {
     if (this.queue.length === 0) return;
+    if (this.mode === "native" && this.nativePlugin) {
+      this.nativePlugin.next().catch(() => {});
+      return;
+    }
     this.prepareGestureUnlock();
     if (store.state.shuffle && this.queue.length > 1) {
       let nextIdx = this.currentIndex;
@@ -1167,6 +1440,10 @@ class AudioEngine extends EventTarget {
 
   prev() {
     if (this.queue.length === 0) return;
+    if (this.mode === "native" && this.nativePlugin) {
+      this.nativePlugin.prev().catch(() => {});
+      return;
+    }
     this.prepareGestureUnlock();
     if (this.currentTime > 3) {
       this.seek(0);
@@ -1197,6 +1474,9 @@ class AudioEngine extends EventTarget {
     this.audio.volume = clamped;
     this.muted = clamped === 0;
     if (clamped > 0) this.savedVolume = clamped;
+    if (this.hasNativeAudio && this.nativePlugin) {
+      this.nativePlugin.setVolume({ volume: clamped }).catch(() => {});
+    }
     this.syncYoutubeSettings();
     store.setVolume(clamped);
     this.emit("volume");
@@ -1209,6 +1489,9 @@ class AudioEngine extends EventTarget {
       this.savedVolume = this.audio.volume;
       this.audio.volume = 0;
       this.muted = true;
+      if (this.hasNativeAudio && this.nativePlugin) {
+        this.nativePlugin.setVolume({ volume: 0 }).catch(() => {});
+      }
       this.syncYoutubeSettings();
       this.emit("volume");
     }
@@ -1221,6 +1504,13 @@ class AudioEngine extends EventTarget {
         active: false,
         canSwitchDirect: false,
         text: "Putar lagu untuk mengaktifkan DSP Equalizer 5-Band.",
+      };
+    }
+    if (this.mode === "native") {
+      return {
+        active: false,
+        canSwitchDirect: false,
+        text: "Audio Native iOS (AVPlayer) aktif: musik tetap berjalan saat keluar aplikasi dan layar terkunci.",
       };
     }
     if (this.mode === "audio") {
@@ -1315,7 +1605,7 @@ class AudioEngine extends EventTarget {
       this.analyser.getByteFrequencyData(targetArray);
       return true;
     }
-    if (this.mode === "embed" || (this.mode === "audio" && !this.analyser)) {
+    if (this.mode === "native" || this.mode === "embed" || (this.mode === "audio" && !this.analyser)) {
       const t = performance.now() / 1000;
       const gains = store.state.eqGains || [0, 0, 0, 0, 0];
       for (let i = 0; i < targetArray.length; i += 1) {
@@ -1340,7 +1630,7 @@ class AudioEngine extends EventTarget {
       this.analyser.getByteTimeDomainData(targetArray);
       return true;
     }
-    if (this.mode === "embed" || (this.mode === "audio" && !this.analyser)) {
+    if (this.mode === "native" || this.mode === "embed" || (this.mode === "audio" && !this.analyser)) {
       const t = performance.now() / 1000;
       const gains = store.state.eqGains || [0, 0, 0, 0, 0];
       const bassBoost = 1 + (gains[0] || 0) / 24;

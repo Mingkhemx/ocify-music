@@ -17,42 +17,28 @@ const ALLOWED_AUDIO_SUFFIXES = [
 const USER_AGENT = "OcifyMusic/0.1 (+https://vercel.app)";
 const YT_WEB_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+const YT_IOS_UA =
+  "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X;)";
 const YT_VR_UA =
   "com.google.android.apps.youtube.vr.oculus/1.60.19 (Linux; U; Android 12L; eureka-user Build/SQ3A.220605.009.A1) gzip";
 const YT_STREAM_CACHE = new Map();
 const YT_STREAM_TTL_MS = 10 * 60 * 1000;
 const YT_CHUNK_BYTES = 1572864; // 1.5 MB per HTTP 206 range chunk (well under Vercel 4.5 MB limit)
 
-async function resolveYoutubeDirectAudio(videoId) {
-  if (!isValidVideoId(videoId)) return null;
-  const cached = YT_STREAM_CACHE.get(videoId);
-  if (cached && cached.expiresAt > Date.now()) {
-    return cached.data;
-  }
+async function fetchInnerTubeAudio(videoId, client, userAgent) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 4200);
+  const timer = setTimeout(() => controller.abort(), 3800);
   try {
     const resp = await fetch("https://www.youtube.com/youtubei/v1/player?prettyPrint=false", {
       method: "POST",
       signal: controller.signal,
       headers: {
         "Content-Type": "application/json",
-        "User-Agent": YT_VR_UA,
+        "User-Agent": userAgent,
       },
       body: JSON.stringify({
         videoId,
-        context: {
-          client: {
-            clientName: "ANDROID_VR",
-            clientVersion: "1.60.19",
-            deviceMake: "Oculus",
-            deviceModel: "Quest 3",
-            osName: "Android",
-            osVersion: "12L",
-            hl: "en",
-            gl: "US",
-          },
-        },
+        context: { client },
       }),
     });
     if (!resp.ok) return null;
@@ -64,20 +50,60 @@ async function resolveYoutubeDirectAudio(videoId) {
     if (formats.length === 0) return null;
     formats.sort((a, b) => (Number(b.bitrate) || 0) - (Number(a.bitrate) || 0));
     const best = formats[0];
-    const result = {
+    return {
       url: best.url,
+      userAgent,
       mimeType: (best.mimeType || "audio/mp4").split(";")[0],
       contentLength: Number(best.contentLength) || 0,
       durationSec: Number(data?.videoDetails?.lengthSeconds) || 0,
       title: data?.videoDetails?.title || "",
     };
-    YT_STREAM_CACHE.set(videoId, { data: result, expiresAt: Date.now() + YT_STREAM_TTL_MS });
-    return result;
   } catch {
     return null;
   } finally {
     clearTimeout(timer);
   }
+}
+
+async function resolveYoutubeDirectAudio(videoId) {
+  if (!isValidVideoId(videoId)) return null;
+  const cached = YT_STREAM_CACHE.get(videoId);
+  if (cached && cached.expiresAt > Date.now()) {
+    return cached.data;
+  }
+  const iosResult = await fetchInnerTubeAudio(
+    videoId,
+    {
+      clientName: "IOS",
+      clientVersion: "20.10.4",
+      deviceMake: "Apple",
+      deviceModel: "iPhone16,2",
+      osName: "iPhone",
+      osVersion: "18.3.2.22D82",
+      hl: "en",
+      gl: "ID",
+    },
+    YT_IOS_UA
+  );
+  const result =
+    iosResult ||
+    (await fetchInnerTubeAudio(
+      videoId,
+      {
+        clientName: "ANDROID_VR",
+        clientVersion: "1.60.19",
+        deviceMake: "Oculus",
+        deviceModel: "Quest 3",
+        osName: "Android",
+        osVersion: "12L",
+        hl: "en",
+        gl: "US",
+      },
+      YT_VR_UA
+    ));
+  if (!result) return null;
+  YT_STREAM_CACHE.set(videoId, { data: result, expiresAt: Date.now() + YT_STREAM_TTL_MS });
+  return result;
 }
 
 const YOUTUBE_CATEGORIES = [
@@ -1387,7 +1413,7 @@ export default async function handler(req, res) {
 
       const upstream = await fetch(direct.url, {
         headers: {
-          "User-Agent": YT_VR_UA,
+          "User-Agent": direct.userAgent || YT_IOS_UA,
           Range: `bytes=${start}-${end}`,
         },
       });

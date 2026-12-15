@@ -2,7 +2,14 @@ import fs from "node:fs";
 import path from "node:path";
 
 const root = process.cwd();
-const appDir = path.join(root, "ios", "App", "App");
+const iosDir = process.env.OCIFY_IOS_DIR
+  ? path.resolve(process.env.OCIFY_IOS_DIR)
+  : path.join(root, "ios");
+const appDir = path.join(iosDir, "App", "App");
+const pbxprojPath = path.join(iosDir, "App", "App.xcodeproj", "project.pbxproj");
+
+const APP_MARKETING_VERSION = "1.6.0";
+const APP_BUILD_NUMBER = "6";
 
 if (!fs.existsSync(appDir)) {
   console.error(`iOS project directory not found at ${appDir}. Run "npx cap add ios" first.`);
@@ -52,6 +59,92 @@ function patchInfoPlist() {
   console.log("Patched Info.plist with UIBackgroundModes=audio and Ocify metadata.");
 }
 
+function patchNativeSwiftFiles() {
+  const nativeSrcDir = path.join(root, "ios-native");
+  const swiftFiles = [
+    {
+      name: "OcifyNativeAudioPlugin.swift",
+      fileRefId: "A10C1F012600000000000001",
+      buildFileId: "A10C1F022600000000000002",
+    },
+    {
+      name: "OcifyBridgeViewController.swift",
+      fileRefId: "A10C1F032600000000000003",
+      buildFileId: "A10C1F042600000000000004",
+    },
+  ];
+
+  for (const file of swiftFiles) {
+    const src = path.join(nativeSrcDir, file.name);
+    if (!fs.existsSync(src)) {
+      throw new Error(`Missing native Swift source file: ${src}`);
+    }
+    fs.copyFileSync(src, path.join(appDir, file.name));
+  }
+
+  if (!fs.existsSync(pbxprojPath)) {
+    throw new Error(`Missing Xcode project file: ${pbxprojPath}`);
+  }
+
+  let pbx = fs.readFileSync(pbxprojPath, "utf8");
+
+  for (const file of swiftFiles) {
+    if (!pbx.includes(file.buildFileId)) {
+      const buildEntry = `\t\t${file.buildFileId} /* ${file.name} in Sources */ = {isa = PBXBuildFile; fileRef = ${file.fileRefId} /* ${file.name} */; };\n`;
+      const marker = "/* End PBXBuildFile section */";
+      if (!pbx.includes(marker)) throw new Error("Malformed project.pbxproj: missing PBXBuildFile end");
+      pbx = pbx.replace(marker, `${buildEntry}${marker}`);
+    }
+
+    if (!pbx.includes(file.fileRefId)) {
+      const refEntry = `\t\t${file.fileRefId} /* ${file.name} */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ${file.name}; sourceTree = "<group>"; };\n`;
+      const marker = "/* End PBXFileReference section */";
+      if (!pbx.includes(marker)) throw new Error("Malformed project.pbxproj: missing PBXFileReference end");
+      pbx = pbx.replace(marker, `${refEntry}${marker}`);
+    }
+
+    const groupEntry = `\t\t\t\t${file.fileRefId} /* ${file.name} */,`;
+    if (!pbx.includes(groupEntry)) {
+      const anchor = /(\t\t\t\t[0-9A-F]{24} \/\* AppDelegate\.swift \*\/,)/;
+      if (!anchor.test(pbx)) throw new Error("Malformed project.pbxproj: missing AppDelegate.swift in PBXGroup");
+      pbx = pbx.replace(anchor, `$1\n${groupEntry}`);
+    }
+
+    const sourcesEntry = `\t\t\t\t${file.buildFileId} /* ${file.name} in Sources */,`;
+    if (!pbx.includes(sourcesEntry)) {
+      const anchor = /(\t\t\t\t[0-9A-F]{24} \/\* AppDelegate\.swift in Sources \*\/,)/;
+      if (!anchor.test(pbx)) {
+        throw new Error("Malformed project.pbxproj: missing AppDelegate.swift in PBXSourcesBuildPhase");
+      }
+      pbx = pbx.replace(anchor, `$1\n${sourcesEntry}`);
+    }
+  }
+
+  pbx = pbx.replace(/MARKETING_VERSION = [^;]+;/g, `MARKETING_VERSION = ${APP_MARKETING_VERSION};`);
+  pbx = pbx.replace(/CURRENT_PROJECT_VERSION = [^;]+;/g, `CURRENT_PROJECT_VERSION = ${APP_BUILD_NUMBER};`);
+
+  fs.writeFileSync(pbxprojPath, pbx, "utf8");
+  console.log("Registered OcifyNativeAudioPlugin.swift & OcifyBridgeViewController.swift in project.pbxproj.");
+
+  const mainStoryboardPath = path.join(appDir, "Base.lproj", "Main.storyboard");
+  if (!fs.existsSync(mainStoryboardPath)) {
+    throw new Error(`Missing Main.storyboard at ${mainStoryboardPath}`);
+  }
+  let sb = fs.readFileSync(mainStoryboardPath, "utf8");
+  if (!sb.includes('customClass="OcifyBridgeViewController"')) {
+    const targetPattern = /customClass="CAPBridgeViewController"\s+customModule="Capacitor"/;
+    if (!targetPattern.test(sb)) {
+      throw new Error("Malformed Main.storyboard: CAPBridgeViewController customClass not found");
+    }
+    sb = sb.replace(
+      targetPattern,
+      'customClass="OcifyBridgeViewController" customModule="App" customModuleProvider="target"'
+    );
+    fs.writeFileSync(mainStoryboardPath, sb, "utf8");
+  }
+  console.log("Wired Main.storyboard root controller to OcifyBridgeViewController.");
+}
+
 function patchAppDelegate() {
   const delegatePath = path.join(appDir, "AppDelegate.swift");
   let swift = fs.readFileSync(delegatePath, "utf8");
@@ -61,8 +154,6 @@ function patchAppDelegate() {
   }
 
   const audioHelper = `
-    private var bgTaskId: UIBackgroundTaskIdentifier = .invalid
-
     private func configureBackgroundAudioSession() {
         do {
             let session = AVAudioSession.sharedInstance()
@@ -73,51 +164,16 @@ function patchAppDelegate() {
             print("Ocify AVAudioSession error: \\(error)")
         }
     }
-
-    private func registerAudioInterruptionObserver() {
-        NotificationCenter.default.addObserver(
-            forName: AVAudioSession.interruptionNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard
-                let info = notification.userInfo,
-                let typeVal = info[AVAudioSessionInterruptionTypeKey] as? UInt,
-                let type = AVAudioSession.InterruptionType(rawValue: typeVal)
-            else { return }
-            if type == .ended {
-                self?.configureBackgroundAudioSession()
-            }
-        }
-    }
-
-    private func keepAudioAliveOnBackground(_ application: UIApplication) {
-        configureBackgroundAudioSession()
-        if bgTaskId != .invalid {
-            application.endBackgroundTask(bgTaskId)
-            bgTaskId = .invalid
-        }
-        bgTaskId = application.beginBackgroundTask(withName: "OcifyAudioTransition") { [weak self] in
-            if let id = self?.bgTaskId, id != .invalid {
-                application.endBackgroundTask(id)
-                self?.bgTaskId = .invalid
-            }
-        }
-    }
 `;
 
   if (!swift.includes("configureBackgroundAudioSession")) {
     swift = swift.replace(
       /(didFinishLaunchingWithOptions[\s\S]*?)(return true)/,
-      "$1configureBackgroundAudioSession()\n        registerAudioInterruptionObserver()\n        $2"
-    );
-    swift = swift.replace(
-      /func applicationDidEnterBackground\(_ application: UIApplication\) \{/,
-      "func applicationDidEnterBackground(_ application: UIApplication) {\n        keepAudioAliveOnBackground(application)"
+      "$1configureBackgroundAudioSession()\n        $2"
     );
     swift = swift.replace(
       /func applicationDidBecomeActive\(_ application: UIApplication\) \{/,
-      "func applicationDidBecomeActive(_ application: UIApplication) {\n        configureBackgroundAudioSession()\n        if bgTaskId != .invalid {\n            application.endBackgroundTask(bgTaskId)\n            bgTaskId = .invalid\n        }"
+      "func applicationDidBecomeActive(_ application: UIApplication) {\n        configureBackgroundAudioSession()"
     );
     const lastBrace = swift.lastIndexOf("}");
     if (lastBrace < 0) {
@@ -182,5 +238,6 @@ function patchAssets() {
 }
 
 patchInfoPlist();
+patchNativeSwiftFiles();
 patchAppDelegate();
 patchAssets();

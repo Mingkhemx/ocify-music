@@ -9,6 +9,7 @@ on:
       - "capacitor.config.json"
       - "scripts/patch-ios.mjs"
       - "ios-assets/**"
+      - "ios-native/**"
       - ".github/workflows/build-ios-ipa.yml"
 
 permissions:

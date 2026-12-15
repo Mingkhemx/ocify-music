@@ -9,7 +9,7 @@ const liveStatus = document.getElementById("live-status");
 const utilityDrawer = document.getElementById("utility-drawer");
 const playerBar = document.getElementById("player-bar");
 
-const APP_VERSION = "v1.5.0";
+const APP_VERSION = "v1.6.0";
 
 const els = {
   sidebarToggle: document.getElementById("sidebar-toggle-btn"),
@@ -2944,6 +2944,7 @@ function getAppPlatformText() {
   const isStandalone =
     window.matchMedia?.("(display-mode: standalone)").matches ||
     window.navigator?.standalone === true;
+  if (audioEngine.hasNativeAudio) return "iOS Native Audio · Auto-Update Aktif";
   if (isCapacitor) return "iOS App · Auto-Update Aktif";
   if (isStandalone) return "PWA App · Auto-Update Aktif";
   return "Web App · Auto-Update Aktif";
@@ -3117,6 +3118,7 @@ function bindGlobalEvents() {
 
   const handleShuffle = () => {
     store.setShuffle(!store.state.shuffle);
+    audioEngine.syncNativeQueue();
     syncPlayerControls();
     announce(store.state.shuffle ? "Acak antrean aktif" : "Acak antrean mati");
   };
@@ -3127,6 +3129,7 @@ function bindGlobalEvents() {
     const order = ["off", "all", "one"];
     const next = order[(order.indexOf(store.state.repeat) + 1) % order.length];
     store.setRepeat(next);
+    audioEngine.syncNativeQueue();
     syncPlayerControls();
     announce(els.btnRepeat.getAttribute("aria-label"));
   };
