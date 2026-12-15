@@ -1025,6 +1025,7 @@ export default async function handler(req, res) {
           chart_indonesia: chartIndonesia,
           chart_global: chartGlobal,
           albums,
+          runtime: "vercel-serverless",
           updated_at: String(Math.floor(Date.now() / 1000)),
         },
         "public, s-maxage=300, stale-while-revalidate=600"

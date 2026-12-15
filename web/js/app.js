@@ -939,6 +939,9 @@ async function renderHomeView(signal) {
       throw homeRes.reason;
     }
     const data = homeRes.value;
+    if (data && data.runtime === "vercel-serverless") {
+      audioEngine.setServerDirectYtSupport(false);
+    }
     const recTracks =
       recRes.status === "fulfilled" && Array.isArray(recRes.value?.tracks)
         ? recRes.value.tracks
@@ -2139,10 +2142,14 @@ function openCinemaStage(tabName) {
 function syncPlayerControls() {
   const track = audioEngine.currentTrack;
   const playing = audioEngine.isPlaying;
+  const busy = audioEngine.isBusy && !playing;
   const hasTrack = Boolean(track);
 
   playerBar.classList.toggle("is-playing", playing);
-  els.btnPlay.disabled = !hasTrack || audioEngine.resolving;
+  playerBar.classList.toggle("is-loading", busy);
+  els.btnPlay.classList.toggle("is-loading", busy);
+  els.cinemaPlay.classList.toggle("is-loading", busy);
+  els.btnPlay.disabled = !hasTrack;
   els.btnPrev.disabled = !hasTrack;
   els.btnNext.disabled = !hasTrack;
   els.seekSlider.disabled = !hasTrack || audioEngine.resolving;
@@ -2151,7 +2158,7 @@ function syncPlayerControls() {
   els.openCinemaBtn.disabled = !hasTrack;
   els.btnExpandCinema.disabled = !hasTrack;
 
-  els.cinemaPlay.disabled = !hasTrack || audioEngine.resolving;
+  els.cinemaPlay.disabled = !hasTrack;
   els.cinemaPrev.disabled = !hasTrack;
   els.cinemaNext.disabled = !hasTrack;
   els.cinemaSeekSlider.disabled = !hasTrack || audioEngine.resolving;
@@ -2160,8 +2167,9 @@ function syncPlayerControls() {
 
   setButtonIcon(els.btnPlay, playing ? "pause" : "play", 20);
   setButtonIcon(els.cinemaPlay, playing ? "pause" : "play", 26);
-  els.btnPlay.setAttribute("aria-label", playing ? "Jeda lagu" : "Putar lagu");
-  els.cinemaPlay.setAttribute("aria-label", playing ? "Jeda lagu" : "Putar lagu");
+  const playLabel = playing ? "Jeda lagu" : busy ? "Memuat audio" : "Putar lagu";
+  els.btnPlay.setAttribute("aria-label", playLabel);
+  els.cinemaPlay.setAttribute("aria-label", playLabel);
 
   els.btnShuffle.setAttribute("aria-pressed", String(store.state.shuffle));
   els.cinemaShuffle.setAttribute("aria-pressed", String(store.state.shuffle));
@@ -2185,12 +2193,16 @@ function syncPlayerControls() {
   if (track) {
     const art = safeArt(track.artwork);
     const resolving = audioEngine.resolving;
+    const buffering = audioEngine.buffering && !playing;
+    const statusArtist = resolving
+      ? `Menyiapkan audio untuk ${track.artist}...`
+      : buffering
+      ? "Memuat audio..."
+      : track.artist;
     els.playerArt.src = art;
     els.playerArt.alt = `Sampul ${track.title}`;
     els.playerTitle.textContent = track.title;
-    els.playerArtist.textContent = resolving
-      ? `Menyiapkan audio untuk ${track.artist}...`
-      : track.artist;
+    els.playerArtist.textContent = statusArtist;
 
     els.cinemaArt.src = art;
     els.cinemaArt.alt = `Sampul ${track.title}`;
@@ -2198,6 +2210,8 @@ function syncPlayerControls() {
     els.cinemaTitle.textContent = track.title;
     els.cinemaArtist.textContent = resolving
       ? "Menyiapkan audio..."
+      : buffering
+      ? "Memuat audio..."
       : track.artist;
     els.cinemaAlbumContext.textContent = formatCinemaContext(track);
 
@@ -3295,8 +3309,28 @@ function bindGlobalEvents() {
       drawCinemaStudioFrame();
     }
   });
+  let toastTimer = 0;
+  const showToast = (message) => {
+    let toast = document.getElementById("ocify-toast");
+    if (!toast) {
+      toast = el("div", "ocify-toast liquid-glass-pill");
+      toast.id = "ocify-toast";
+      toast.setAttribute("role", "status");
+      document.body.appendChild(toast);
+    }
+    toast.textContent = message;
+    toast.classList.add("is-visible");
+    clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => {
+      toast.classList.remove("is-visible");
+    }, 3600);
+  };
+
   audioEngine.addEventListener("error", (e) => {
-    if (e.detail && e.detail.message) announce(e.detail.message);
+    if (e.detail && e.detail.message) {
+      announce(e.detail.message);
+      showToast(e.detail.message);
+    }
   });
 
   window.addEventListener("resize", () => {

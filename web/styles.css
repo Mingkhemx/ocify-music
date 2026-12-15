@@ -773,6 +773,7 @@ select {
 }
 
 .play-main-btn {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -786,6 +787,46 @@ select {
     inset 0 1.5px 0 rgba(255, 255, 255, 0.34),
     0 8px 20px rgba(0, 0, 0, 0.28);
   transition: background var(--transition-fast), transform var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.play-main-btn.is-loading::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid transparent;
+  border-top-color: var(--glass-rim-top);
+  border-right-color: var(--accent-text);
+  animation: play-ring-spin 820ms linear infinite;
+  pointer-events: none;
+}
+
+@keyframes play-ring-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.ocify-toast {
+  position: fixed;
+  left: 50%;
+  top: calc(74px + env(safe-area-inset-top, 0px));
+  transform: translate(-50%, -14px) scale(0.96);
+  z-index: 120;
+  max-width: min(420px, calc(100vw - 28px));
+  padding: 10px 18px;
+  border-radius: var(--radius-round);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  text-align: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 240ms ease, transform 300ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.ocify-toast.is-visible {
+  opacity: 1;
+  transform: translate(-50%, 0) scale(1);
 }
 
 .play-main-btn:hover:not(:disabled) {
